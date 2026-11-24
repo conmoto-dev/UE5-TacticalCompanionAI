@@ -85,25 +85,36 @@ bool AEnemyEncounter::IsDefeated() const
 	return GetAliveMembers().Num() == 0;
 }
 
+void AEnemyEncounter::NotifyMemberDied(AEnemyCharacter* Member)
+{
+	RemoveMember(Member);
+}
+
 void AEnemyEncounter::HandleMemberDestroyed(AActor* DestroyedActor)
 {
-	// [1] 레벨 종료 중의 연쇄 파괴에서는 전멸 통지를 쏘지 않는다.
-	// レベル終了中の連鎖破壊では全滅通知を出さない。
+	RemoveMember(Cast<AEnemyCharacter>(DestroyedActor));
+}
+
+void AEnemyEncounter::RemoveMember(AEnemyCharacter* Member)
+{
+	// [1] 월드 종료 중에는 전멸을 통지하지 않는다.
+	// [1] ワールド終了中は全滅を通知しない。
 	const UWorld* World = GetWorld();
 	if (!World || World->bIsTearingDown)
 	{
 		return;
 	}
 
-	Members.Remove(Cast<AEnemyCharacter>(DestroyedActor));
-
-	// [2] 마지막 멤버가 죽었을 때만 전멸을 알린다.
-	// 最後のメンバー死亡時のみ全滅を通知。
-	if (IsDefeated())
+	// [2] 이번 제거로 생존 멤버 수가 1에서 0이 된 경우에만 전멸을 통지한다.
+	// [2] 今回の除外で生存メンバー数が1から0になった場合のみ全滅を通知する。
+	const int32 RemovedCount = Members.Remove(Member);
+	if (RemovedCount == 0 || !Members.IsEmpty())
 	{
-		UE_LOG(LogEnemyEncounter, Log, TEXT("エンカウンターが全滅しました。Encounter=%s"), *GetName());
-		OnEncounterDefeated.Broadcast(this);
+		return;
 	}
+
+	UE_LOG(LogEnemyEncounter, Log, TEXT("エンカウンターが全滅しました。Encounter=%s"), *GetName());
+	OnEncounterDefeated.Broadcast(this);
 }
 
 void AEnemyEncounter::DrawDebugEncounter() const

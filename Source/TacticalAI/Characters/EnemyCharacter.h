@@ -9,6 +9,7 @@ class UEnemyFormationStrategy;
 class AEnemyEncounter;
 class UEnemyTargetSelectorComponent;
 class UTargetSelectorComponent;
+class UCombatHealthComponent;
 
 // =========================================================================
 // 적 캐릭터 베이스.
@@ -78,11 +79,25 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Targeting")
 	TObjectPtr<UEnemyTargetSelectorComponent> TargetSelector;
 	
-private:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// 이 적의 전투 HP를 감시하고 사망 상태를 확정한다.
+	// この敵の戦闘HPを監視し、死亡状態を確定する。
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat Health")
+	TObjectPtr<UCombatHealthComponent> CombatHealthComponent;
 	
+private:
 	// 소속 인카운터의 약참조. 인카운터가 유효하지 않으면 조회 시 nullptr를 반환한다.
 	// 所属エンカウンターへの弱参照。有効でない場合、取得時にnullptrを返す。
 	TWeakObjectPtr<AEnemyEncounter> OwningEncounter;
+	
+	// ==================================================
+	// 사망 확정 시 소속 인카운터에 멤버 사망을 통지한다.
+	// 死亡確定時に所属エンカウンターへメンバーの死亡を通知する。
+	// ==================================================
+	UFUNCTION()
+	void HandleDeathStarted();
 	
 	// =========================================================================
 	// 적 종류의 전투 성향.

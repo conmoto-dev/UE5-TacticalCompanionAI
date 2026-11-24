@@ -68,6 +68,10 @@ public:
 	// メンバー一覧への追加、所属エンカウンターの設定、破壊イベントの購読。
 	void RegisterMember(AEnemyCharacter* Member);
 	
+	// HP가 0이 된 멤버를 생존 목록에서 제외하고 전멸 여부를 판정한다.
+	// HPが0になったメンバーを生存一覧から除外し、全滅したかを判定する。
+	void NotifyMemberDied(AEnemyCharacter* Member);
+	
 	// 유효한 멤버 액터를 반환한다. 
 	// 有効なメンバーActorを返す。
 	UFUNCTION(BlueprintCallable, Category = "Enemy Encounter")
@@ -119,7 +123,8 @@ private:
 	// 破壊されたメンバーを一覧から除外し、残りのメンバーがいなければ全滅を通知する。
 	UFUNCTION()
 	void HandleMemberDestroyed(AActor* DestroyedActor);
-
+	void RemoveMember(AEnemyCharacter* Member);
+	
 	void DrawDebugEncounter() const;
 
 	void TickSensing(float DeltaTime);
@@ -134,8 +139,8 @@ private:
 	// Encounter Member
 	// =========================================================================
 	
-	// 등록된 멤버 참조. 조회 시 유효성을 검사하고 파괴 통지 시 목록에서 제거한다.
-	// 登録済みメンバーへの参照。取得時に有効性を確認し、破壊通知時に一覧から除外する。
+	// 생존 멤버 목록. 멤버가 사망하거나 액터가 파괴되면 제거한다.
+	// 生存メンバー一覧。メンバーの死亡時、またはActorの破棄時に除外する。
 	UPROPERTY(VisibleAnywhere, Category = "Enemy Encounter")
 	TArray<TObjectPtr<AEnemyCharacter>> Members;
 	

@@ -154,11 +154,7 @@ void ATacticalCharacterBase::NotifyControllerChanged()
 
 bool ATacticalCharacterBase::IsTargetable_Implementation() const
 {
-	// 사망 생명주기 도입 전의 임시 구현으로, 현재 존재하는 캐릭터는 타겟 가능하다.
-	// Health가 0이 되어 State.Dead가 부여되면 해당 태그를 기준으로 판정한다.
-	// 死亡ライフサイクル導入前の暫定実装として、現在存在するキャラクターはターゲット可能。
-	// Healthが0になりState.Deadが付与された後は、そのタグを基準に判定する。
-	return true;
+	return CombatAttributeSet && CombatAttributeSet->GetHealth() > 0.f;
 }
 
 float ATacticalCharacterBase::GetEncircleRadius_Implementation() const
