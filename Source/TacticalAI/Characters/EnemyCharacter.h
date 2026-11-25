@@ -9,7 +9,6 @@ class UEnemyFormationStrategy;
 class AEnemyEncounter;
 class UEnemyTargetSelectorComponent;
 class UTargetSelectorComponent;
-class UCombatHealthComponent;
 
 // =========================================================================
 // 적 캐릭터 베이스.
@@ -81,11 +80,6 @@ protected:
 	
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-	// 이 적의 전투 HP를 감시하고 사망 상태를 확정한다.
-	// この敵の戦闘HPを監視し、死亡状態を確定する。
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat Health")
-	TObjectPtr<UCombatHealthComponent> CombatHealthComponent;
 	
 private:
 	// 소속 인카운터의 약참조. 인카운터가 유효하지 않으면 조회 시 nullptr를 반환한다.

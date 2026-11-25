@@ -1,5 +1,6 @@
 #include "Characters/TacticalCharacterBase.h"
-
+#include "AbilitySystem/CombatHealthComponent.h"
+#include "AbilitySystem/Tags/TacticalGameplayTags.h"
 #include "Abilities/GameplayAbility.h"
 #include "AbilitySystem/TacticalAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/TacticalCombatAttributeSet.h"
@@ -26,6 +27,9 @@ ATacticalCharacterBase::ATacticalCharacterBase()
 	CombatAttributeSet =
 		CreateDefaultSubobject<UTacticalCombatAttributeSet>(TEXT("CombatAttributeSet"));
 
+	CombatHealthComponent =
+		CreateDefaultSubobject<UCombatHealthComponent>(TEXT("CombatHealthComponent"));
+	
 	// 공통 캡슐 기본값. 
 	// 共通カプセル既定値。体格の違う種類は子/BPで上書き。
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.f);
@@ -56,6 +60,13 @@ void ATacticalCharacterBase::BeginPlay()
 	// 빙의보다 먼저 시작한 경우에 대비해 초기화한다. 이미 끝났으면 건너뛴다.
 	// Possessより先に開始した場合に備えて初期化する。完了済みならスキップする。
 	InitializeAbilitySystem();
+	
+	//	초기 HP 적용 후 HP 변경 감시를 시작한다. 
+	// 初期HP適用後にHP変更の監視を開始する。
+	if (CombatHealthComponent)
+	{
+		CombatHealthComponent->InitializeWithAbilitySystem(*AbilitySystemComponent);
+	}
 }
 
 // 부모 처리에서 Controller 변경 알림(NotifyControllerChanged)이 먼저 실행되고,
@@ -152,9 +163,15 @@ void ATacticalCharacterBase::NotifyControllerChanged()
 	AbilitySystemComponent->RefreshAbilityActorInfo();
 }
 
+bool ATacticalCharacterBase::IsDead() const
+{
+	return AbilitySystemComponent
+		&& AbilitySystemComponent->HasMatchingGameplayTag(TacticalGameplayTags::State_Dead);
+}
+
 bool ATacticalCharacterBase::IsTargetable_Implementation() const
 {
-	return CombatAttributeSet && CombatAttributeSet->GetHealth() > 0.f;
+	return AbilitySystemComponent && !IsDead();
 }
 
 float ATacticalCharacterBase::GetEncircleRadius_Implementation() const

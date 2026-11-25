@@ -11,7 +11,7 @@ class UGameplayEffect;
 class UAbilitySystemComponent;
 class UTacticalAbilitySystemComponent;
 class UTacticalCombatAttributeSet;
-
+class UCombatHealthComponent;
 
 // =========================================================================
 // 동료·적이 공유하는 캐릭터 베이스 (카메라·입력 없음).
@@ -43,6 +43,11 @@ class TACTICALAI_API ATacticalCharacterBase
 public:
 	ATacticalCharacterBase();
 
+	// ASC의 State.Dead 태그로 사망 여부를 확인한다.
+	// ASCのState.Deadタグで死亡状態を確認する。
+	UFUNCTION(BlueprintPure, Category = "Combat State")
+	bool IsDead() const;
+	
 	// =========================================================================
 	// Combat Target
 	//
@@ -128,6 +133,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ability System")
 	TObjectPtr<UTacticalCombatAttributeSet> CombatAttributeSet;
 
+	// 전투 HP가 0이 되면 사망 상태를 부여하고 사망 시작을 통지한다.
+	// 戦闘HPが0になると死亡状態を付与し、死亡開始を通知する。
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat Health")
+	TObjectPtr<UCombatHealthComponent> CombatHealthComponent;
+	
 	// 캐릭터 BP의 Class Defaults에서 지정하는 시작 Ability 목록.
 	// 캐릭터는 「무엇을 보유할지」를 정하고, 실제 부여 절차는 ASC에 맡긴다.
 	// 부여는 사용 가능한 Ability를 등록하는 것이며, 즉시 발동시키지는 않는다.

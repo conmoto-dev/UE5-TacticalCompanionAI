@@ -1,4 +1,5 @@
 #include "Characters/EnemyCharacter.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Enemies/Encounter/EnemyEncounter.h"
 #include "AbilitySystem/CombatHealthComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -19,7 +20,6 @@ AEnemyCharacter::AEnemyCharacter()
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	
 	TargetSelector = CreateDefaultSubobject<UEnemyTargetSelectorComponent>(TEXT("TargetSelector"));
-	CombatHealthComponent = CreateDefaultSubobject<UCombatHealthComponent>(TEXT("CombatHealthComponent"));
 }
 
 void AEnemyCharacter::BeginPlay()
@@ -30,13 +30,6 @@ void AEnemyCharacter::BeginPlay()
 	// [1] HPの監視を開始する前に、死亡通知を受け取る関数を登録する。
 	CombatHealthComponent->OnDeathStarted.AddDynamic(
 		this, &AEnemyCharacter::HandleDeathStarted);
-
-	// [2] 부모 클래스에서 초기화한 ASC의 체력 변경을 구독한다.
-	// [2] 親クラスで初期化したASCの体力変更を購読する。
-	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
-	{
-		CombatHealthComponent->InitializeWithAbilitySystem(*ASC);
-	}
 }
 
 void AEnemyCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -49,12 +42,17 @@ void AEnemyCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AEnemyCharacter::HandleDeathStarted()
 {
-	// [1] 사망한 적의 이동용 캡슐이 플레이어와 동료를 막지 않도록 한다.
-	// [1] 死亡した敵の移動用カプセルがプレイヤーと仲間を遮らないようにする。
+	// [1] 이동을 중지하고 빙의를 해제해 적 AI의 행동을 종료한다.
+	// [1] 移動を停止し、Possessを解除して敵AIの行動を終了する。
+	GetCharacterMovement()->DisableMovement();
+	DetachFromControllerPendingDestroy();
+
+	// [2] 사망한 적의 이동용 캡슐이 플레이어와 동료를 막지 않도록 한다.
+	// [2] 死亡した敵の移動用カプセルがプレイヤーと仲間を遮らないようにする。
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// [2] 소속 인카운터에 멤버 사망을 통지한다.
-	// [2] 所属エンカウンターにメンバーの死亡を通知する。
+	// [3] 소속 인카운터에 멤버 사망을 통지한다.
+	// [3] 所属エンカウンターにメンバーの死亡を通知する。
 	if (AEnemyEncounter* Encounter = GetEncounter())
 	{
 		Encounter->NotifyMemberDied(this);
