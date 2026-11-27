@@ -24,12 +24,12 @@ AEnemyCharacter::AEnemyCharacter()
 
 void AEnemyCharacter::BeginPlay()
 {
-	Super::BeginPlay();
-
 	// [1] HP 감시를 시작하기 전에 사망 통지를 받을 함수를 등록한다.
 	// [1] HPの監視を開始する前に、死亡通知を受け取る関数を登録する。
 	CombatHealthComponent->OnDeathStarted.AddDynamic(
 		this, &AEnemyCharacter::HandleDeathStarted);
+	
+	Super::BeginPlay();
 }
 
 void AEnemyCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)

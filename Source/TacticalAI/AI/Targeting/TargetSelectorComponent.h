@@ -3,7 +3,10 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "AI/Targeting/TargetScorePolicy.h"
+#include "AbilitySystem/Tags/BlockingTagCondition.h"
 #include "TargetSelectorComponent.generated.h"
+
+class UAbilitySystemComponent;
 
 // ターゲット遷移の理由。ログと再評価経路の区別用。
 UENUM()
@@ -12,6 +15,7 @@ enum class ETargetChangeReason : uint8
 	Periodic,       // 주기 평가에서 더 좋은 후보 발견
 	TargetLost,
 	NoCandidates,
+	OwnerBlocked,   // 소유자의 차단 태그로 타깃 해제
 };
 
 // =========================================================================
@@ -136,4 +140,25 @@ private:
 	// 다음 평가에 적용할 사유.
 	// 次評価に適用する理由。
 	ETargetChangeReason PendingReason = ETargetChangeReason::Periodic;
+	
+	// ==================================================
+	// 소유자의 차단 상태와 후보별 타깃 자격
+	// 所有者のブロック状態と候補ごとのターゲット可否
+	// ==================================================
+	void HandleOwnerBlockTagChanged(const FGameplayTag Tag, int32 NewCount);
+	void RefreshOwnerBlockState();
+	bool CanSelectTarget(const AActor* Candidate) const;
+
+	// 소유자가 이 조건에 해당하면 타깃을 해제하고 평가를 중지한다.
+	// 所有者がこの条件に該当すると、ターゲットを解除して評価を停止する。
+	UPROPERTY(EditDefaultsOnly, Category = "Targeting")
+	FBlockingTagCondition OwnerBlockCondition;
+
+	// 이 조건에 해당하는 상대를 현재 타깃과 신규 후보에서 제외한다.
+	// この条件に該当する相手を現在のターゲットと新規候補から除外する。
+	UPROPERTY(EditDefaultsOnly, Category = "Targeting")
+	FBlockingTagCondition TargetBlockCondition;
+
+	TWeakObjectPtr<UAbilitySystemComponent> OwnerAbilitySystem;
+	bool bOwnerBlocked = false;
 };

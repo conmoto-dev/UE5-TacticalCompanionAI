@@ -1,5 +1,8 @@
 #include "AI/Targeting/TargetSelectorComponent.h"
 #include "AI/Targeting/Targetable.h"
+#include "AbilitySystem/Tags/TacticalGameplayTags.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
 #include "DrawDebugHelpers.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogTargetSelector, Log, All);
@@ -13,6 +16,8 @@ static TAutoConsoleVariable<bool> CVarDebugTargetSelector(
 UTargetSelectorComponent::UTargetSelectorComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+	
+	OwnerBlockCondition.BlockedTags.AddTag(TacticalGameplayTags::State_Dead);
 }
 
 void UTargetSelectorComponent::BeginPlay()
@@ -21,10 +26,40 @@ void UTargetSelectorComponent::BeginPlay()
 	// 첫 평가 시점을 0~주기 사이 랜덤으로 — 스폰 프레임이 같아도 위상이 갈라진다.
 	// 初回評価を0〜周期のランダムに — スポーンフレームが同じでも位相が割れる。
 	TimeUntilNextEvaluation = FMath::FRandRange(0.f, EvaluateInterval);
+	
+	// [1] 소유자의 차단 목록에 지정된 태그만 구독한다.
+	// [1] 所有者のブロック条件に指定されたタグだけを購読する。
+	if (OwnerBlockCondition.BlockedTags.IsEmpty()) return;
+
+	UAbilitySystemComponent* ASC =
+		UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner(), true);
+	if (!ASC) return;
+
+	OwnerAbilitySystem = ASC;
+	for (const FGameplayTag& Tag : OwnerBlockCondition.BlockedTags)
+	{
+		ASC->RegisterGameplayTagEvent(Tag, EGameplayTagEventType::NewOrRemoved)
+			.AddUObject(this, &UTargetSelectorComponent::HandleOwnerBlockTagChanged);
+	}
+
+	// [2] 구독하기 전에 이미 부여된 태그도 반영한다.
+	// [2] 購読前にすでに付与されていたタグも反映する。
+	RefreshOwnerBlockState();
 }
 
 void UTargetSelectorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// BeginPlayで所有者のASCに登録した、ブロックタグごとの変更イベントの購読を解除する。
+	if (UAbilitySystemComponent* ASC = OwnerAbilitySystem.Get())
+	{
+		for (const FGameplayTag& Tag : OwnerBlockCondition.BlockedTags)
+		{
+			ASC->RegisterGameplayTagEvent(Tag, EGameplayTagEventType::NewOrRemoved)
+				.RemoveAll(this);
+		}
+	}
+	OwnerAbilitySystem.Reset();
+	
 	//살아있는 타겟에 남은 바인딩 해제.
 	//生存ターゲットへのバインド解除。
 	if (AActor* Target = CurrentTarget.Get())
@@ -315,4 +350,47 @@ bool UTargetSelectorComponent::IsValidCandidate(const AActor* TargetActor) const
 	}
 
 	return false;
+}
+
+// ==================================================
+// 소유자의 차단 태그 변경
+// 所有者のブロックタグ変更
+// ==================================================
+void UTargetSelectorComponent::HandleOwnerBlockTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	RefreshOwnerBlockState();
+}
+
+void UTargetSelectorComponent::RefreshOwnerBlockState()
+{
+	const bool bShouldBlock = OwnerBlockCondition.IsBlocked(GetOwner());
+	if (bOwnerBlocked == bShouldBlock) return;
+
+	bOwnerBlocked = bShouldBlock;
+
+	// [1] 기존 타깃을 해제하고 타깃 유지 시간을 초기화한다.
+	// [1] 現在のターゲットを解除し、ターゲットの保持時間をリセットする。
+	if (bOwnerBlocked)
+	{
+		CommitTarget(nullptr, ETargetChangeReason::OwnerBlocked);
+		RemainingHoldTime = 0.f;
+	}
+	else
+	{
+		TimeUntilNextEvaluation = 0.f;
+		PendingReason = ETargetChangeReason::Periodic;
+	}
+
+	// [2] 차단 중에는 평가와 디버그 표시를 함께 중지한다.
+	// [2] ブロック中は評価とデバッグ表示を停止する。
+	SetComponentTickEnabled(!bOwnerBlocked);
+}
+
+bool UTargetSelectorComponent::CanSelectTarget(const AActor* Candidate) const
+{
+	return IsValid(Candidate)
+		&& Candidate != GetOwner()
+		&& Candidate->Implements<UTargetable>()
+		&& ITargetable::Execute_IsTargetable(Candidate)
+		&& !TargetBlockCondition.IsBlocked(Candidate);
 }
