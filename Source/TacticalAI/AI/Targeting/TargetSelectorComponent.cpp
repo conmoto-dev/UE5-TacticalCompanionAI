@@ -128,9 +128,9 @@ void UTargetSelectorComponent::EvaluateTargets(const ETargetChangeReason Reason)
 	for (AActor* Candidate : GatherCandidates())
 	{
 		if (!CanSelectTarget(Candidate))
-        {
-        	continue;
-        }
+		{
+			continue;
+		}
 
 		// [2] 가중 합산. 정책은 0~1 계약이므로 합산 스케일 = 가중치 합.
 		// [2] 重み合算。ポリシーは0〜1契約のため合算スケール＝重みの和。
@@ -246,6 +246,8 @@ AActor* UTargetSelectorComponent::FindPlayerAttackTarget(
 	const float MaxDistance,
 	const float MaxHalfAngleDeg) const
 {
+	if (bOwnerBlocked) return nullptr;
+	
 	// [1] 입력 유무에 따라 검색 기준 방향을 결정한다.
 	// [1] 入力の有無に応じて検索基準方向を決める。
 	const FVector InputDirection = InputDirection2D.GetSafeNormal2D();
@@ -271,10 +273,11 @@ AActor* UTargetSelectorComponent::FindPlayerAttackTarget(
 
 	for (AActor* Candidate : GatherCandidates())
 	{
+		// [2] 자신 제외
 		if (!CanSelectTarget(Candidate))
-        {
-        	continue;
-        }
+		{
+			continue;
+		}
 
 		// [3] 수평 중심 거리를 검사한다. 같은 수평 위치는 방향을 정할 수 없어 제외한다.
 		// [3] 水平中心間距離を確認する。同一水平位置は方向を決められないため除外する。
