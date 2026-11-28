@@ -20,15 +20,13 @@ void UTacticalCrowdFollowingComponent::ApplyRole(ECrowdAvoidanceRole CrowdRole)
 	
 	SetCrowdAvoidanceRangeMultiplier(CrowdAvoidanceRangeMultiplier);
 	
-	UE_LOG(LogTemp, Warning, TEXT("[Crowd] ApplyRole called: role=%d on %s"),
-		(int32)CrowdRole, *GetNameSafe(GetOwner()));
-	
 	using namespace CrowdGroupBits;
 	
 	// 그룹 비트:
-	//  Leader(1)   : 절대 존엄. 아무도 안 피함.
-	//  Normal(2)   : 일반 동료. 리더·동료·양보자 모두 회피.
-	//  Yielding(4) : 양보 중. 리더·동료를 피함.
+	//  Leader(1)   : 아무도 안 피함.
+	//  Normal(2)   : 일반 동료. 리더·동료·양보자·적 모두 회피.
+	//  Yielding(4) : 양보 중. 리더·동료·적을 피함.
+	//  Enemy(8)    : 적. 그룹 설정은 적 AIController가 담당한다.
 	switch (CrowdRole)
 	{
 	case ECrowdAvoidanceRole::Leader:
@@ -36,17 +34,15 @@ void UTacticalCrowdFollowingComponent::ApplyRole(ECrowdAvoidanceRole CrowdRole)
 		SetGroupsToAvoid(0);
 		SetGroupsToIgnore(Normal | Yielding);
 		break;
-
 	case ECrowdAvoidanceRole::Yielding:
 		SetAvoidanceGroup(Yielding);
-		SetGroupsToAvoid(Leader | Normal);
+		SetGroupsToAvoid(Leader | Normal | Enemy);
 		SetGroupsToIgnore(0);
 		break;
-
 	case ECrowdAvoidanceRole::Normal:
 	default:
 		SetAvoidanceGroup(Normal);
-		SetGroupsToAvoid(Leader | Normal | Yielding);
+		SetGroupsToAvoid(Leader | Normal | Yielding | Enemy);
 		SetGroupsToIgnore(0);
 		break;
 	}

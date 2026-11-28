@@ -35,6 +35,10 @@ namespace TacticalGameplayTags
 	// プレイヤー入力とAIの両方がこのタグで発動を要求する。
 	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Attack_Basic);
 
+	// 도약공격 Ability를 식별한다. StateTree가 도약 가능한 거리에서 발동을 요청한다.
+	// 跳躍攻撃Abilityを識別する。StateTreeが跳躍可能な距離で発動を要求する。
+	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Attack_Leap);
+	
 	// ── Ability Activation Event ──
 
 	// 입력 누름·해제를 사용하는 실행 방식.

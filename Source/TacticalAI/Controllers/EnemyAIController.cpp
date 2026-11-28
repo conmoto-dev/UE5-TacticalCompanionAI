@@ -1,8 +1,12 @@
 #include "Controllers/EnemyAIController.h"
 #include "Components/StateTreeAIComponent.h"
+#include "Navigation/CrowdFollowingComponent.h"
+#include "AI/CrowdAvoidanceTypes.h"
 #include "GameFramework/Pawn.h"
 
-AEnemyAIController::AEnemyAIController()
+AEnemyAIController::AEnemyAIController(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UCrowdFollowingComponent>(
+		TEXT("PathFollowingComponent")))
 {
 	// [1] StateTree 실행 컴포넌트를 생성하고 BrainComponent로 지정한다.
 	// [1] StateTree実行コンポーネントを生成し、BrainComponentに設定する。
@@ -26,7 +30,13 @@ void AEnemyAIController::BeginPlay()
 void AEnemyAIController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
-	
+
+	// [1] 이 적 종류의 회피 그룹을 적용한다.
+	// [1] この敵種の回避グループを適用する。
+	ApplyCrowdAvoidanceGroups();
+
+	// [2] Controller 준비가 끝났으면 행동을 시작한다.
+	// [2] Controllerの準備が完了していれば行動を開始する。
 	TryStartStateTree();
 }
 
@@ -80,4 +90,32 @@ void AEnemyAIController::TryStartStateTree()
 	// [2] 컴포넌트에 설정된 StateTree와 파라미터로 실행한다.
 	// [2] コンポーネントに設定されたStateTreeとパラメータで実行する。
 	StateTreeComponent->StartLogic();
+}
+
+// ==================================================
+// Detour Crowd 회피 그룹 적용.
+// Detour Crowd回避グループの適用。
+// ==================================================
+void AEnemyAIController::ApplyCrowdAvoidanceGroups()
+{
+	UCrowdFollowingComponent* Crowd =
+		Cast<UCrowdFollowingComponent>(GetPathFollowingComponent());
+	if (!Crowd) return;
+
+	// [1] 모든 적은 Enemy 그룹에 속한다.
+	// [1] 全ての敵はEnemyグループに属する。
+	Crowd->SetAvoidanceGroup(CrowdGroupBits::Enemy);
+
+	// [2] 파티 회피 여부에 따라 파티 그룹을 피할지 무시할지 정한다. 적끼리는 항상 피한다.
+	// [2] パーティ回避の有無に応じて、パーティグループを回避するか無視するか決める。敵同士は常に回避する。
+	if (bAvoidPartyMembers)
+	{
+		Crowd->SetGroupsToAvoid(CrowdGroupBits::Enemy | CrowdGroupBits::PartyAll);
+		Crowd->SetGroupsToIgnore(0);
+	}
+	else
+	{
+		Crowd->SetGroupsToAvoid(CrowdGroupBits::Enemy);
+		Crowd->SetGroupsToIgnore(CrowdGroupBits::PartyAll);
+	}
 }

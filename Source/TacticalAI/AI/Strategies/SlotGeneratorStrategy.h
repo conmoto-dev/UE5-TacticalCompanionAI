@@ -79,10 +79,10 @@ public:
 	
 	/**
 	 * 커밋된 슬롯이 아직 유효한지 판정. true = 재배치 필요.
-	 * 기본 구현 = 사거리 이탈(하드): 타겟을 때리지 못하는 슬롯 커밋 방지.
+	 * false = 사거리 이탈(하드) + 적 캐릭터의 슬롯 침범.
 	 *
 	 * コミット済みスロットの有効性判定。true＝再配置が必要。
-	 * デフォルト実装＝射程逸脱（表面基準ハード）。
+	 * false＝射程逸脱＋ 敵の胴体によるスロット侵入。
 	 *
 	 * @param Context         생성 때와 동일한 입력 컨텍스트
 	 * @param CommittedSlot   현재 커밋된 슬롯 (검증 대상은 이 목적지 — live 위치 아님)
@@ -90,4 +90,15 @@ public:
 	 */
 	virtual bool ShouldReposition(const FSlotGenContext& Context,
 		const FVector& CommittedSlot, float TimeSinceCommit) const;
+	
+protected:
+	// ==================================================
+	// 커밋 슬롯 유효성 판정 설정
+	// コミットスロット有効性判定の設定
+	// ==================================================
+
+	// 적 몸통 반경에 더하는 여유 거리(cm). 커밋 슬롯이 이 범위 안에 들어오면 재배치한다.
+	// 敵の胴体半径に加える余裕距離(cm)。コミットスロットがこの範囲内に入ると再配置する。
+	UPROPERTY(EditAnywhere, Category = "Reposition", meta = (ClampMin = "0.0", Units = "cm"))
+	float BodyClearance = 50.f;
 };

@@ -1,5 +1,5 @@
 #include "AI/Components/CombatMicroMovementComponent.h"
-
+#include "Party/PartyManager.h"
 #include "AIController.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -79,6 +79,11 @@ void UCombatMicroMovementComponent::TickComponent(float DeltaTime, ELevelTick Ti
 		return;
 	}
 
+	// [4] 입력 방향으로 진행하지 못하면 방향을 바꾸거나 이동을 끝낸다.
+	// [4] 入力方向へ進めない場合は方向を変えるか、移動を終了する。
+	UpdateBlockedDetection(DeltaTime, HomeSlot, *Target);
+	if (StrafeState != ECombatStrafeState::Running) return;
+
 	OwnerCharacter->AddMovementInput(StrafeDirection, StrafeSpeedScale);
 }
 
@@ -104,12 +109,15 @@ bool UCombatMicroMovementComponent::StartStrafe()
 	// [2] 현재 홈 슬롯과 대상을 기준으로 이동 방향을 선정한다.
 	// [2] 現在のホームスロットと対象を基準に移動方向を選択する。
 	FVector NewDirection = FVector::ZeroVector;
-	if (!TryPickStrafeDirection(HomeSlot, *Target, NewDirection)) return false;
+	if (!TryPickStrafeDirection(HomeSlot, *Target, FVector::ZeroVector, NewDirection)) return false;
 
 	StrafeDirection = NewDirection;
 	StrafeTimeRemaining = FMath::FRandRange(
 		FMath::Min(StrafeDurationRange.X, StrafeDurationRange.Y),
 		FMath::Max(StrafeDurationRange.X, StrafeDurationRange.Y));
+	StrafeElapsedTime = 0.f;
+	BlockedTime = 0.f;
+	RedirectCount = 0;
 	StrafeState = ECombatStrafeState::Running;
 
 	return true;
@@ -139,6 +147,9 @@ void UCombatMicroMovementComponent::FinishStrafe(bool bCompleted)
 
 	StrafeDirection = FVector::ZeroVector;
 	StrafeTimeRemaining = 0.f;
+	StrafeElapsedTime = 0.f;
+	BlockedTime = 0.f;
+	RedirectCount = 0;
 }
 
 void UCombatMicroMovementComponent::SetSuppressed(bool bInSuppressed)
@@ -196,44 +207,269 @@ bool UCombatMicroMovementComponent::PassesActivationChecks(FVector& OutHomeSlot,
 	return true;
 }
 
+// =======================================================
+// 횡이동 방향 선택
+// 후보 방향마다 주변 적·아군 쪽으로 향하는 정도를 위험도로 환산하고,
+// exp(−위험)을 가중치로 랜덤 선택한다. 위험한 방향도 최저 가중치만큼 남긴다.
+//
+// 横移動方向の選択。
+// 候補方向ごとに周辺の敵・味方へ向かう度合いを危険度に換算し、
+// exp(−危険度)を重みとしてランダム選択する。危険な方向も最低重み分は残す。
+// =======================================================
 bool UCombatMicroMovementComponent::TryPickStrafeDirection(const FVector& HomeSlot,
-	const AActor& Target, FVector& OutDirection) const
+	const AActor& Target, const FVector& ExcludedDirection, FVector& OutDirection) const
 {
 	const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
 	if (!OwnerCharacter) return false;
 
+	// [1] 홈 슬롯과 타겟 기준으로 후보 방향을 만든다.
+	// [1] ホームスロットとターゲットを基準に候補方向を生成する。
+	TArray<FVector> Candidates;
+	BuildCandidateDirections(HomeSlot, Target, Candidates);
+
+	// [2] 막혀서 재선택하는 경우, 막힌 방향 주변 후보를 제외한다.
+	// [2] 詰まって再選択する場合、詰まった方向周辺の候補を除外する。
+	if (!ExcludedDirection.IsNearlyZero())
+	{
+		const double ExcludeCos = FMath::Cos(FMath::DegreesToRadians(static_cast<double>(ExcludedHalfAngleDeg)));
+		Candidates.RemoveAll([&ExcludedDirection, ExcludeCos](const FVector& Candidate)
+		{
+			return FVector::DotProduct(Candidate, ExcludedDirection) > ExcludeCos;
+		});
+	}
+	if (Candidates.IsEmpty()) return false;
+
+	// [3] 후보마다 위험도를 가중치로 환산한다.
+	// [3] 候補ごとに危険度を重みへ換算する。
+	TArray<FVector> EnemyLocations;
+	TArray<FVector> AllyLocations;
+	GatherAvoidanceLocations(Target, EnemyLocations, AllyLocations);
+
+	const FVector Origin = OwnerCharacter->GetActorLocation();
+	TArray<float> Weights;
+	Weights.Reserve(Candidates.Num());
+	float TotalWeight = 0.f;
+
+	for (const FVector& Candidate : Candidates)
+	{
+		const float Risk = CalculateDirectionRisk(Origin, Candidate, EnemyLocations, AllyLocations);
+		const float Weight = FMath::Max(MinDirectionWeight, FMath::Exp(-Risk));
+		Weights.Add(Weight);
+		TotalWeight += Weight;
+	}
+
+	// [4] 가중 랜덤으로 한 방향을 고른다.
+	// [4] 重み付きランダムで一方向を選ぶ。
+	float Roll = FMath::FRand() * TotalWeight;
+	for (int32 Index = 0; Index < Candidates.Num(); ++Index)
+	{
+		Roll -= Weights[Index];
+		if (Roll <= 0.f)
+		{
+			OutDirection = Candidates[Index];
+			return true;
+		}
+	}
+
+	OutDirection = Candidates.Last();
+	return true;
+}
+
+// =======================================================
+// 후보 방향 생성
+// 구간을 균등 분할하고 각 구간 안에서 무작위 각도를 하나씩 뽑는다.
+// 고르게 퍼진 후보를 유지하면서 매번 다른 각도가 나오게 한다.
+//
+// 候補方向の生成。
+// 区間を均等分割し、各区間内でランダムな角度を一つずつ選ぶ。
+// 均等に散らばった候補を保ちつつ、毎回異なる角度が出るようにする。
+// =======================================================
+void UCombatMicroMovementComponent::BuildCandidateDirections(const FVector& HomeSlot,
+	const AActor& Target, TArray<FVector>& OutCandidates) const
+{
+	OutCandidates.Reset();
+
+	const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
+	if (!OwnerCharacter) return;
+
 	const FVector MyLoc = OwnerCharacter->GetActorLocation();
+	const FVector TargetLoc = Target.GetActorLocation();
+	const FVector ToTarget = (TargetLoc - MyLoc).GetSafeNormal2D();
+	if (ToTarget.IsNearlyZero()) return;
 
-	const FVector ToTarget = (Target.GetActorLocation() - MyLoc).GetSafeNormal2D();
-	if (ToTarget.IsNearlyZero()) return false;
-
-	// [1] 반경 밖 = 복귀 이동.
-	//     "적 방향 ~ 홈 슬롯 방향" 사이 각 중 랜덤.
-	//     부호 있는 사이각 × 랜덤 비율만큼 적 방향에서 회전 (비율 0 = 적 쪽, 1 = 홈 슬롯 쪽).
-	// [1] 半径外＝復帰移動。「敵方向〜ホームスロット方向」の間の角からランダム。
-	const float DistToHome = FVector::Dist2D(MyLoc, HomeSlot);
-	if (DistToHome > HomeTolerance)
+	// [1] 반경 밖 = 복귀 이동. "적 방향 ~ 홈 슬롯 방향" 사이 각을 분할해 후보를 만든다.
+	// [1] 半径外＝復帰移動。「敵方向〜ホームスロット方向」の間の角を分割して候補を生成する。
+	if (FVector::Dist2D(MyLoc, HomeSlot) > HomeTolerance)
 	{
 		const FVector ToHome = (HomeSlot - MyLoc).GetSafeNormal2D();
-		if (ToHome.IsNearlyZero()) return false;
+		if (ToHome.IsNearlyZero()) return;
 
-		const float SignedSectorDeg = FMath::RadiansToDegrees(FMath::Atan2(
+		const double SignedSectorDeg = FMath::RadiansToDegrees(FMath::Atan2(
 			FVector::CrossProduct(ToTarget, ToHome).Z,
 			FVector::DotProduct(ToTarget, ToHome)));
 
-		const float Alpha = FMath::FRand();
-		OutDirection = ToTarget.RotateAngleAxis(SignedSectorDeg * Alpha, FVector::UpVector);
-		return true;
+		for (int32 Index = 0; Index < ReturnMoveCandidates; ++Index)
+		{
+			const double Alpha = (Index + FMath::FRand()) / ReturnMoveCandidates;
+			OutCandidates.Add(ToTarget.RotateAngleAxis(SignedSectorDeg * Alpha, FVector::UpVector));
+		}
+		return;
 	}
 
-	// [2] 반경 안 = 자유 이동: 적 방향 0도 기준, 설정된 각도 범위에서 좌우 방향을 선정한다.
-	//     하한은 적 정면으로 직진하는 방향을 제외한다.
-	// [2] 半径内＝自由移動。敵方向を0度とし、設定された角度範囲から左右の方向を選択する。
-	//     下限は敵正面へ直進する方向を除外する。
-	const float AngleDeg = FMath::FRandRange(FreeMoveAngleMinDeg, FreeMoveAngleMaxDeg)
-		* (FMath::RandBool() ? 1.f : -1.f);
-	OutDirection = ToTarget.RotateAngleAxis(AngleDeg, FVector::UpVector);
-	return true;
+	// [2] 반경 안 = 자유 이동. 타겟 거리를 홈 링(타겟 ~ 홈 슬롯 거리)과 비교해 각도대 하한을 정한다.
+	//     링보다 가까우면 옆·바깥쪽만 허용해 타겟 몸통으로 파고들지 않게 한다.
+	// [2] 半径内＝自由移動。ターゲット距離をホームリング（ターゲット〜ホームスロット距離）と比較して角度帯の下限を決める。
+	//     リングより近ければ横・外側のみ許容し、ターゲットの胴体へ入り込まないようにする。
+	const double DistToTarget = FVector::Dist2D(MyLoc, TargetLoc);
+	const double HomeRingDist = FVector::Dist2D(HomeSlot, TargetLoc);
+
+	float MinAngleDeg = FreeMoveMinAngleOnRingDeg;
+	if (DistToTarget > HomeRingDist + HomeRingTolerance)
+	{
+		MinAngleDeg = FreeMoveMinAngleOutsideDeg;
+	}
+	else if (DistToTarget < HomeRingDist - HomeRingTolerance)
+	{
+		MinAngleDeg = FreeMoveMinAngleInsideDeg;
+	}
+
+	// [3] 좌우 각각 각도대를 분할해 후보를 만든다.
+	// [3] 左右それぞれ角度帯を分割して候補を生成する。
+	const float BandDeg = FreeMoveMaxAngleDeg - MinAngleDeg;
+	for (int32 Index = 0; Index < FreeMoveCandidatesPerSide; ++Index)
+	{
+		const float AngleDeg = MinAngleDeg + BandDeg * (Index + FMath::FRand()) / FreeMoveCandidatesPerSide;
+		OutCandidates.Add(ToTarget.RotateAngleAxis(AngleDeg, FVector::UpVector));
+		OutCandidates.Add(ToTarget.RotateAngleAxis(-AngleDeg, FVector::UpVector));
+	}
+}
+
+// =======================================================
+// 회피 대상 위치 수집
+// 적·아군 목록은 PartyManager에서 조회한다.
+//
+// 回避対象の位置収集。
+// 敵・味方の一覧はPartyManagerから取得する。
+// =======================================================
+void UCombatMicroMovementComponent::GatherAvoidanceLocations(const AActor& Target,
+	TArray<FVector>& OutEnemyLocations, TArray<FVector>& OutAllyLocations) const
+{
+	OutEnemyLocations.Reset();
+	OutAllyLocations.Reset();
+
+	const APartyCharacter* OwnerCharacter = Cast<APartyCharacter>(GetOwner());
+	const APartyManager* Manager = OwnerCharacter ? OwnerCharacter->GetPartyManager() : nullptr;
+	if (!Manager) return;
+
+	// [1] 인지한 적. 현재 타겟은 허용 각도대가 이미 처리하므로 제외한다.
+	// [1] 知覚した敵。現在のターゲットは許容角度帯で処理済みのため除外する。
+	for (const AActor* Enemy : Manager->GetPerceivedEnemies())
+	{
+		if (IsValid(Enemy) && Enemy != &Target)
+		{
+			OutEnemyLocations.Add(Enemy->GetActorLocation());
+		}
+	}
+
+	// [2] 아군(리더 포함, 자신·사망자 제외). 이동 중인 아군은 속도로 앞당긴 위치를 사용한다.
+	// [2] 味方（リーダー含む、自身・死亡者除外）。移動中の味方は速度で先読みした位置を使う。
+	TArray<APartyCharacter*> Allies = Manager->GetFollowers();
+	if (APartyCharacter* Leader = Manager->GetLeader())
+	{
+		Allies.AddUnique(Leader);
+	}
+
+	for (const APartyCharacter* Ally : Allies)
+	{
+		if (!IsValid(Ally) || Ally == OwnerCharacter || Ally->IsDead()) continue;
+
+		OutAllyLocations.Add(Ally->GetActorLocation() + Ally->GetVelocity() * AllyLookAheadTime);
+	}
+}
+
+// =======================================================
+// 방향 위험도
+// 대상마다 "그 대상 쪽으로 향하는 정도 × 가까움 × 강도"를 누적한다.
+// 반경 밖이거나 진행 방향 뒤쪽에 있는 대상은 0.
+//
+// 方向の危険度。
+// 対象ごとに「その対象へ向かう度合い × 近さ × 強さ」を累積する。
+// 半径外、または進行方向の後方にある対象は0。
+// =======================================================
+float UCombatMicroMovementComponent::CalculateDirectionRisk(const FVector& Origin,
+	const FVector& Direction, const TArray<FVector>& EnemyLocations,
+	const TArray<FVector>& AllyLocations) const
+{
+	auto AccumulateRisk = [&Origin, &Direction](
+		const TArray<FVector>& Locations, const float Radius, const float Weight) -> float
+	{
+		if (Radius <= 0.f || Weight <= 0.f) return 0.f;
+
+		float Risk = 0.f;
+		for (const FVector& Location : Locations)
+		{
+			FVector ToSource = Location - Origin;
+			ToSource.Z = 0.0;
+
+			const double Distance = ToSource.Size();
+			if (Distance <= KINDA_SMALL_NUMBER || Distance >= Radius) continue;
+
+			const double Facing = FMath::Max(0.0, FVector::DotProduct(Direction, ToSource / Distance));
+			const double Proximity = 1.0 - Distance / Radius;
+			Risk += static_cast<float>(Weight * Facing * Proximity);
+		}
+		return Risk;
+	};
+
+	return AccumulateRisk(EnemyLocations, EnemyAvoidRadius, EnemyAvoidWeight)
+		+ AccumulateRisk(AllyLocations, AllyAvoidRadius, AllyAvoidWeight);
+}
+
+// =======================================================
+// 막힘 감시
+// 입력 방향 성분의 속도로 진행도를 판정한다. 벽면을 따라 미끄러지는 경우도 진행도가 떨어져 함께 감지된다.
+//
+// 詰まりの監視。
+// 入力方向成分の速度で進行度を判定する。壁面に沿って滑る場合も進行度が下がり、併せて検知される。
+// =======================================================
+void UCombatMicroMovementComponent::UpdateBlockedDetection(
+	float DeltaTime, const FVector& HomeSlot, const AActor& Target)
+{
+	const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
+	const UCharacterMovementComponent* MoveComp =
+		OwnerCharacter ? OwnerCharacter->GetCharacterMovement() : nullptr;
+	if (!MoveComp) return;
+
+	// [1] 방향을 정한 직후의 가속 구간은 판정하지 않는다.
+	// [1] 方向決定直後の加速区間は判定しない。
+	StrafeElapsedTime += DeltaTime;
+	if (StrafeElapsedTime < BlockedDetectGraceTime) return;
+
+	// [2] 진행도가 기준 미만인 시간을 누적한다.
+	// [2] 進行度が基準未満の時間を累積する。
+	const float ExpectedSpeed = MoveComp->GetMaxSpeed() * StrafeSpeedScale;
+	if (ExpectedSpeed <= KINDA_SMALL_NUMBER) return;
+
+	const FVector Velocity2D(MoveComp->Velocity.X, MoveComp->Velocity.Y, 0.0);
+	const double Progress = FVector::DotProduct(Velocity2D, StrafeDirection) / ExpectedSpeed;
+
+	BlockedTime = Progress < BlockedProgressRatio ? BlockedTime + DeltaTime : 0.f;
+	if (BlockedTime < BlockedDetectTime) return;
+
+	// [3] 막힌 방향 주변을 제외하고 재선택한다. 한도를 넘거나 후보가 없으면 이동을 끝낸다.
+	// [3] 詰まった方向周辺を除外して再選択する。上限超過、または候補がなければ移動を終了する。
+	FVector NewDirection = FVector::ZeroVector;
+	if (RedirectCount < MaxRedirects &&
+		TryPickStrafeDirection(HomeSlot, Target, StrafeDirection, NewDirection))
+	{
+		StrafeDirection = NewDirection;
+		++RedirectCount;
+		StrafeElapsedTime = 0.f;
+		BlockedTime = 0.f;
+		return;
+	}
+
+	FinishStrafe(false);
 }
 
 void UCombatMicroMovementComponent::BeginCombatFacing()

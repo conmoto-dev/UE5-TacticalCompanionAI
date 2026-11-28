@@ -100,14 +100,65 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "MicroMovement", meta = (ClampMin = "0.5"))
 	float FaceTargetInterpSpeed = 6.f;
 
+	// ───── 회피 ─────
+	// 이 반경 안의 적 쪽으로 향하는 횡이동 방향일수록 선택 확률을 낮춘다(cm). 현재 타겟은 제외.
+	// この半径内の敵へ向かう横移動方向ほど選択確率を下げる(cm)。現在のターゲットは除外。
+	UPROPERTY(EditAnywhere, Category = "MicroMovement|Avoidance", meta = (ClampMin = "0.0", Units = "cm"))
+	float EnemyAvoidRadius = 600.f;
+
+	// 적 회피의 강도. 클수록 주변 적에게서 멀어지는 방향을 강하게 우선한다.
+	// 敵回避の強さ。大きいほど周辺の敵から離れる方向を強く優先する。
+	UPROPERTY(EditAnywhere, Category = "MicroMovement|Avoidance", meta = (ClampMin = "0.0"))
+	float EnemyAvoidWeight = 2.f;
+
+	// 이 반경 안의 아군(리더 포함) 쪽으로 향하는 방향일수록 선택 확률을 낮춘다(cm).
+	// この半径内の味方（リーダー含む）へ向かう方向ほど選択確率を下げる(cm)。
+	UPROPERTY(EditAnywhere, Category = "MicroMovement|Avoidance", meta = (ClampMin = "0.0", Units = "cm"))
+	float AllyAvoidRadius = 300.f;
+
+	// 아군 회피의 강도.
+	// 味方回避の強さ。
+	UPROPERTY(EditAnywhere, Category = "MicroMovement|Avoidance", meta = (ClampMin = "0.0"))
+	float AllyAvoidWeight = 1.5f;
+
+	// 아군 위치를 이동 속도로 앞당겨 평가하는 시간(초). 0이면 현재 위치만 사용한다.
+	// 味方の位置を移動速度で先読みして評価する時間(秒)。0なら現在位置のみ使用する。
+	UPROPERTY(EditAnywhere, Category = "MicroMovement|Avoidance", meta = (ClampMin = "0.0", Units = "s"))
+	float AllyLookAheadTime = 0.5f;
+
+	// 위험이 큰 방향에도 남기는 최저 가중치. 0이 되지 않아 랜덤성이 유지된다.
+	// 危険が大きい方向にも残す最低重み。0にならずランダム性が維持される。
+	UPROPERTY(EditAnywhere, Category = "MicroMovement|Avoidance", meta = (ClampMin = "0.001", ClampMax = "1.0"))
+	float MinDirectionWeight = 0.05f;
+	
 private:
 	// 이번 틱에 미세 이동을 해도 되는 상황인지 순서대로 검사. 하나라도 실패면 아무것도 안 한다.
 	// 今ティックに微細移動して良い状況か順に検査。一つでも失敗なら何もしない。
 	bool PassesActivationChecks(FVector& OutHomeSlot, const AActor*& OutTarget) const;
 
-	// 이동 방향 결정. 반경 안 = 적 기준 ±허용각 랜덤, 반경 밖 = 홈 슬롯 방향(복귀).
-	// 移動方向の決定。半径内＝敵基準ランダム、半径外＝ホームスロット方向（復帰）。
-	bool TryPickStrafeDirection(const FVector& HomeSlot, const AActor& Target, FVector& OutDirection) const;
+	// 이동 방향 결정. 후보 방향을 만들고 주변 적·아군 위험도로 가중 랜덤 선택한다.
+	// 移動方向の決定。候補方向を生成し、周辺の敵・味方の危険度で重み付きランダム選択する。
+	bool TryPickStrafeDirection(const FVector& HomeSlot, const AActor& Target,
+		const FVector& ExcludedDirection, FVector& OutDirection) const;
+
+	// 후보 방향 생성. 반경 밖 = 적 방향~홈 슬롯 방향 사이, 반경 안 = 타겟 거리별 허용 각도대.
+	// 候補方向の生成。半径外＝敵方向〜ホームスロット方向の間、半径内＝ターゲット距離別の許容角度帯。
+	void BuildCandidateDirections(const FVector& HomeSlot, const AActor& Target,
+		TArray<FVector>& OutCandidates) const;
+
+	// 회피 대상 위치 수집. 적은 현재 위치(타겟 제외), 아군은 이동 속도로 앞당긴 위치.
+	// 回避対象の位置収集。敵は現在位置（ターゲット除外）、味方は移動速度で先読みした位置。
+	void GatherAvoidanceLocations(const AActor& Target,
+		TArray<FVector>& OutEnemyLocations, TArray<FVector>& OutAllyLocations) const;
+
+	// 한 방향의 위험도. 가까운 대상 쪽으로 향할수록 크다.
+	// 一方向の危険度。近い対象へ向かうほど大きい。
+	float CalculateDirectionRisk(const FVector& Origin, const FVector& Direction,
+		const TArray<FVector>& EnemyLocations, const TArray<FVector>& AllyLocations) const;
+
+	// 진행도 감시. 입력 방향으로 진행하지 못하면 방향을 재선택하거나 이동을 끝낸다.
+	// 進行度の監視。入力方向へ進めない場合は方向を再選択するか、移動を終了する。
+	void UpdateBlockedDetection(float DeltaTime, const FVector& HomeSlot, const AActor& Target);
 	
 	// 이동 입력 제공을 끝내고 결과를 기록한다. 대상 주시는 별도로 관리한다.
 	// 移動入力の供給を終了し、結果を記録する。対象注視は別途管理する。
@@ -136,15 +187,39 @@ private:
 	// 外部からの一時停止状態（スタンなどGAS外の停止要求）。攻撃中の停止はState_Attackingで判定する。
 	bool bSuppressed = false;
 
-	// 자유 이동 각도의 하한/상한(도). 적 방향 0도 기준 좌우 크기.
-	// 自由移動角度の下限/上限(度)。全キャラ共通ルールのためエディタ非公開。
-	static constexpr float FreeMoveAngleMinDeg = 50.f;
-	static constexpr float FreeMoveAngleMaxDeg = 120.f;
+	// 자유 이동 각도대(도). 적 방향 0도 기준 좌우 크기.
+	// 홈 링보다 멀면 접근 성분을 허용하고, 가까우면 옆·바깥쪽만 허용한다.
+	// 自由移動の角度帯(度)。敵方向0度基準の左右の大きさ。
+	// ホームリングより遠ければ接近成分を許容し、近ければ横・外側のみ許容する。全キャラ共通ルール。
+	static constexpr float FreeMoveMinAngleOutsideDeg = 50.f;
+	static constexpr float FreeMoveMinAngleOnRingDeg = 80.f;
+	static constexpr float FreeMoveMinAngleInsideDeg = 90.f;
+	static constexpr float FreeMoveMaxAngleDeg = 120.f;
+
+	// 홈 링(타겟 ~ 홈 슬롯 거리) 판정 허용 오차(cm)와 후보 개수.
+	// ホームリング（ターゲット〜ホームスロット距離）判定の許容誤差(cm)と候補数。
+	static constexpr float HomeRingTolerance = 50.f;
+	static constexpr int32 FreeMoveCandidatesPerSide = 4;
+	static constexpr int32 ReturnMoveCandidates = 4;
+
+	// 막힘 판정 규칙. 진행도 = 입력 방향 성분 속도 / 기대 속도.
+	// 詰まり判定ルール。進行度＝入力方向成分の速度／期待速度。
+	static constexpr float BlockedProgressRatio = 0.5f;
+	static constexpr float BlockedDetectTime = 0.15f;
+	static constexpr float BlockedDetectGraceTime = 0.2f;
+	static constexpr float ExcludedHalfAngleDeg = 45.f;
+	static constexpr int32 MaxRedirects = 2;
 	
 	// 현재 이동 방향(월드 좌표, 이동 시작 시 확정)과 남은 이동 시간.
 	// 現在の移動方向（ワールド座標、移動開始時に確定）と残り移動時間。
 	FVector StrafeDirection = FVector::ZeroVector;
 	float StrafeTimeRemaining = 0.f;
+	
+	// 현재 방향으로 이동한 시간, 진행 불량 누적 시간, 이번 이동의 재선택 횟수.
+	// 現在方向へ移動した時間、進行不良の累積時間、今回の移動の再選択回数。
+	float StrafeElapsedTime = 0.f;
+	float BlockedTime = 0.f;
+	int32 RedirectCount = 0;
 	
 	// 회전 방식 복원용 원본 값 (이동 시작 시 저장, 종료 시 복원).
 	bool bSavedOrientRotationToMovement = true;
