@@ -78,7 +78,7 @@ void UTargetSelectorComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	// 資格喪失の監視（消滅はイベント、ここは「生存中の資格喪失」）。
 	if (AActor* Target = CurrentTarget.Get())
 	{
-		if (Target->Implements<UTargetable>() && !ITargetable::Execute_IsTargetable(Target))
+		if (!CanSelectTarget(Target))
 		{
 			Target->OnDestroyed.RemoveDynamic(this, &UTargetSelectorComponent::HandleTargetDestroyed);
 			CurrentTarget = nullptr;
@@ -127,11 +127,10 @@ void UTargetSelectorComponent::EvaluateTargets(const ETargetChangeReason Reason)
 
 	for (AActor* Candidate : GatherCandidates())
 	{
-		if (!Candidate || !Candidate->Implements<UTargetable>() ||
-			!ITargetable::Execute_IsTargetable(Candidate))
-		{
-			continue;
-		}
+		if (!CanSelectTarget(Candidate))
+        {
+        	continue;
+        }
 
 		// [2] 가중 합산. 정책은 0~1 계약이므로 합산 스케일 = 가중치 합.
 		// [2] 重み合算。ポリシーは0〜1契約のため合算スケール＝重みの和。
@@ -272,14 +271,10 @@ AActor* UTargetSelectorComponent::FindPlayerAttackTarget(
 
 	for (AActor* Candidate : GatherCandidates())
 	{
-		// [2] 자신을 제외하고 Actor의 유효성과 타겟 자격을 확인한다.
-		// [2] 自身を除外し、Actorの有効性とターゲット資格を確認する。
-		if (!IsValid(Candidate) || Candidate == GetOwner() ||
-			!Candidate->Implements<UTargetable>() ||
-			!ITargetable::Execute_IsTargetable(Candidate))
-		{
-			continue;
-		}
+		if (!CanSelectTarget(Candidate))
+        {
+        	continue;
+        }
 
 		// [3] 수평 중심 거리를 검사한다. 같은 수평 위치는 방향을 정할 수 없어 제외한다.
 		// [3] 水平中心間距離を確認する。同一水平位置は方向を決められないため除外する。
@@ -336,17 +331,11 @@ AActor* UTargetSelectorComponent::FindPlayerAttackTarget(
 
 bool UTargetSelectorComponent::IsValidCandidate(const AActor* TargetActor) const
 {
-	if (!TargetActor || !TargetActor->Implements<UTargetable>() || !ITargetable::Execute_IsTargetable(TargetActor))
-	{
-		return false;
-	}
+	if (bOwnerBlocked || !CanSelectTarget(TargetActor)) return false;
 
 	for (const AActor* Candidate : GatherCandidates())
 	{
-		if (Candidate == TargetActor)
-		{
-			return true;
-		}
+		if (Candidate == TargetActor) return true;
 	}
 
 	return false;
