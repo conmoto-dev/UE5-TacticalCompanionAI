@@ -25,8 +25,8 @@ struct TACTICALAI_API FLeapRepositionRunSettings
 	UPROPERTY(EditAnywhere, Category = "Leap Window", meta = (ClampMin = "0.0", Units = "cm"))
 	float MaxLeapDistance = 550.f;
 
-	// 몸의 정면과 타겟 방향 사이에 허용할 각도(도).
-	// 正面とターゲット方向の許容角度(度)。
+	// 몸의 정면과 타겟의 예상 위치 방향 사이에 허용할 각도(도).
+	// 正面とターゲットの予測位置の方向の許容角度(度)。
 	UPROPERTY(EditAnywhere, Category = "Leap Window", meta = (ClampMin = "0.0", ClampMax = "89.0", Units = "deg"))
 	float AlignAngle = 15.f;
 
@@ -35,8 +35,8 @@ struct TACTICALAI_API FLeapRepositionRunSettings
 	UPROPERTY(EditAnywhere, Category = "Run", meta = (ClampMin = "1.0", Units = "cm/s"))
 	float RunSpeed = 1200.f;
 
-	// 최대 질주 속도에서의 조향 반경(cm). 클수록 넓게 돈다. 최대 선회 속도는 RunSpeed / TurnRadius.
-	// 最大走行速度での操舵半径(cm)。大きいほど外側を回る。最大旋回速度はRunSpeed / TurnRadius。
+	// 선회 반경(cm). 같은 속도에서 클수록 넓고 천천히 돌고, 작을수록 좁고 빠르게 돈다.
+	// 旋回半径(cm)。同じ速度なら大きいほど広くゆっくり、小さいほど狭く素早く曲がる。
 	UPROPERTY(EditAnywhere, Category = "Run", meta = (ClampMin = "1.0", Units = "cm"))
 	float TurnRadius = 450.f;
 
@@ -60,8 +60,8 @@ struct TACTICALAI_API FLeapRepositionRunSettings
 	UPROPERTY(EditAnywhere, Category = "Exit", meta = (ClampMin = "0.0", ClampMax = "89.0", Units = "deg"))
 	float ExitAngle = 35.f;
 
-	// 시작 시 이탈 경로를 검사하는 길이에 더할 여유(cm).
-	// 開始時に離脱経路を調べる長さに加える余裕(cm)。
+	// 선회 후 확보할 여유 거리(cm). 클수록 보통 더 멀리 빠진 뒤 돌아온다. 이탈 경로 검사 거리에도 반영한다.
+	// 旋回後に確保する余裕距離(cm)。大きいほど通常は遠くまで離脱してから曲がる。離脱経路の検査距離にも使う。
 	UPROPERTY(EditAnywhere, Category = "Exit", meta = (ClampMin = "0.0", Units = "cm"))
 	float ExitMargin = 100.f;
 
@@ -80,7 +80,7 @@ struct TACTICALAI_API FLeapRepositionRunSettings
 // 도약 전 이탈·선회·재진입 이동. 준비 결과를 받은 GA가 몽타주를 시작한다.
 //
 //   Exit     : 고정 방위로 직진. 지금 선회할 경우 조준점을 정면으로 보는 시점의 거리(접선 거리)가
-//              도약 창 중앙 이상이면 Turn
+//              MaxLeapDistance + ExitMargin 이상이거나 이탈 제한 시간에 도달하면 Turn
 //   Turn     : 최대 선회 속도로 회전. 방향은 Turn 진입 시 방위 오차의 부호로 정하고,
 //              조준점이 반대편으로 TurnSideHysteresis 이상 넘어갔을 때만 반전
 //   Approach : 조준점 방위를 추종하고, 실제 몸 방향과 거리로 도약 가능 여부를 판정
@@ -90,7 +90,7 @@ struct TACTICALAI_API FLeapRepositionRunSettings
 // 跳躍前の離脱・旋回・再進入を担当し、結果を受けたGAがモンタージュを開始する。
 //
 //   Exit     : 固定方位で直進。今旋回した場合に照準点を正面に捉える時点の距離（接線距離）が
-//              跳躍範囲の中央以上になればTurn
+//              MaxLeapDistance + ExitMargin以上になるか、離脱の制限時間に達したらTurn
 //   Turn     : 最大旋回速度で回転。方向はTurn開始時の方位誤差の符号で決め、
 //              照準点が反対側へTurnSideHysteresis以上越えた場合のみ反転
 //   Approach : 照準点の方位を追従し、実際の体の向きと距離で跳躍可否を判定
@@ -135,9 +135,9 @@ private:
 	// ターゲット位置を水平速度でLeadTime分先行させた照準点。MaxLeadDistanceで制限する。
 	FVector GetAimLocation() const;
 
-	// 현재 헤딩에서 InTurnSign 방향으로 선회할 때 조준점을 정면으로 보는 시점의 캡슐 중심 거리.
+	// 선회 후 조준점을 정면으로 보는 위치에서 조준점까지의 수평 거리. 양쪽 충돌 반경은 호출부에서 뺀다.
 	// 조준점이 선회원 안에 있으면 음수를 반환한다.
-	// 現在の向きからInTurnSign方向へ旋回した場合に、照準点を正面に捉える時点のカプセル中心間距離。
+	// 旋回後に照準点を正面に捉える位置から照準点までの水平距離。双方の衝突半径は呼び出し側で引く。
 	// 照準点が旋回円の内側にある場合は負の値を返す。
 	double GetTangentAlignDistance(const FVector& AimLocation, double InTurnSign) const;
 

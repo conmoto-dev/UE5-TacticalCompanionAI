@@ -9,10 +9,10 @@
 
 namespace
 {
-	// 선회 중 속도 방향이 입력 방향보다 늦게 따라오는 각도의 상한(도).
+	// 선회 중 실제 이동 방향이 입력 방향을 따라가는 데 필요한 가속도를 추정할 때 쓰는 목표 각도(도).
 	// CharacterMovement는 매 프레임 속도를 입력 방향으로 약 (GroundFriction + MaxAcceleration / 속도) 비율로
 	// 당기므로, 정상 선회 시 지연 각도는 근사적으로 선회 각속도 / 그 비율이 된다.
-	// 旋回中に速度方向が入力方向より遅れて追従する角度の上限(度)。
+	// 旋回中に実際の移動方向を入力方向へ追従させるための加速度を見積もる際の目標角度(度)。
 	// CharacterMovementは毎フレーム、速度を入力方向へ約(GroundFriction + MaxAcceleration / 速度)の割合で
 	// 引き寄せるため、定常旋回時の遅れ角は近似的に旋回角速度 / その割合となる。
 	constexpr double MaxSlipAngleDegrees = 8.0;
@@ -79,15 +79,15 @@ bool UAbilityTask_LeapRepositionRun::BeginExit(double TargetYaw, double SurfaceD
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(LeapRepositionExit), false, Runner.Get());
 	QueryParams.AddIgnoredActor(Target.Get());
 
-	TurnSign = FMath::RandBool() ? 1.0 : -1.0;
+	double ExitSideSign = FMath::RandBool() ? 1.0 : -1.0;
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		Heading = FRotator::NormalizeAxis(TargetYaw + 180.0 + TurnSign * Settings.ExitAngle);
+		Heading = FRotator::NormalizeAxis(TargetYaw + 180.0 + ExitSideSign * Settings.ExitAngle);
 		const FVector End = Start + FRotator(0.0, Heading, 0.0).Vector() * ExitLength;
 		const bool bBlocked = Runner->GetWorld()->SweepTestByProfile(Start, End, Capsule->GetComponentQuat(),
 			Capsule->GetCollisionProfileName(), Capsule->GetCollisionShape(), QueryParams);
 		if (!bBlocked) return true;
-		TurnSign = -TurnSign;
+		ExitSideSign = -ExitSideSign;
 	}
 	return false;
 }
@@ -120,7 +120,7 @@ void UAbilityTask_LeapRepositionRun::Activate()
 		return;
 	}
 
-	// [2] 도약 거리 밖에서는 접근하고, 근거리 또는 창 안에서 정렬에 실패하면 이탈한다.
+	// [2] 최대 도약 거리보다 멀면 접근한다. 너무 가깝거나 도약 가능 거리에서 몸 방향이 맞지 않으면 이탈한다.
 	// [2] 遠距離では接近し、近距離または跳躍範囲内で向きが合わない場合は離脱する。
 	if (SurfaceDistance > Settings.MaxLeapDistance)
 	{
@@ -142,8 +142,8 @@ void UAbilityTask_LeapRepositionRun::Activate()
 	bPreviousUseControllerYaw = Runner->bUseControllerRotationYaw;
 	bHasMovementOverride = true;
 
-	// [4] 슬립 각도가 상한 이하가 되는 가속도를 확보한다. 기존 값이 더 크면 유지한다.
-	// [4] スリップ角が上限以下になる加速度を確保する。既存値の方が大きければ維持する。
+	// [4] 선회 중 이동 방향의 지연을 줄이기 위해 필요한 가속도를 추정한다. 기존 값이 더 크면 유지한다.
+	// [4] 旋回中の移動方向の遅れを抑える加速度を見積もる。既存値の方が大きければ維持する。
 	const double TurnRateRadians = Settings.RunSpeed / Settings.TurnRadius;
 	const double RequiredAcceleration = Settings.RunSpeed
 		* (TurnRateRadians / FMath::DegreesToRadians(MaxSlipAngleDegrees) - Movement->GroundFriction);
@@ -177,9 +177,11 @@ void UAbilityTask_LeapRepositionRun::TickTask(float DeltaTime)
 	const double HeadingError = FMath::FindDeltaAngleDegrees(Heading, AimYaw);
 	const double MaxStep = FMath::RadiansToDegrees(Settings.RunSpeed / Settings.TurnRadius) * DeltaTime;
 
-	// [1] 지금 선회할 경우 정렬 시점의 표면 거리가 창 중앙 이상이면 선회한다.
+	// 구간이 바뀌면 같은 프레임에 다음 구간의 조건과 이동 입력까지 평가한다.
+	// 区間が変わったフレームで次の区間の条件と移動入力も評価する。
+	// [1] 돌아서 조준점을 정면으로 볼 때 MaxLeapDistance + ExitMargin만큼 거리가 남을 것으로 예상되면 선회를 시작한다.
 	//     추격당해 거리를 못 채워도 제한 시간 후에는 선회한다. 선회 방향은 이 시점의 오차 부호로 정한다.
-	// [1] 今旋回した場合に向きが揃う時点の表面間距離が範囲の中央以上なら旋回する。
+	// [1] 照準点を正面に捉えた時にMaxLeapDistance + ExitMargin以上の距離が残る見込みなら旋回を始める。
 	//     追走されて距離を確保できなくても制限時間で旋回する。旋回方向はこの時点の誤差の符号で決める。
 	if (Phase == ERunPhase::Exit)
 	{
