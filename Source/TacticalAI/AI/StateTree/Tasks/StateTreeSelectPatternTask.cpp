@@ -1,5 +1,7 @@
 ﻿#include "AI/StateTree/Tasks/StateTreeSelectPatternTask.h"
 
+#include "AbilitySystem/TacticalAbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
 #include "AI/Components/AttackPatternHistoryComponent.h"
 #include "AI/Targeting/TargetSelectorComponent.h"
 #include "GameFramework/Actor.h"
@@ -11,6 +13,7 @@ FStateTreeSelectPatternTask::FStateTreeSelectPatternTask()
 	bShouldCopyBoundPropertiesOnTick = false;
 	bShouldCopyBoundPropertiesOnExitState = false;
 	bShouldStateChangeOnReselect = true;
+	bConsideredForCompletion = false;
 }
 
 // ==================================================
@@ -26,6 +29,7 @@ EStateTreeRunStatus FStateTreeSelectPatternTask::EnterState(
 	// [1] 재진입 시 이전 선택을 지우고, 이번 추첨에 필요한 타깃과 공격 이력을 조회한다.
 	// [1] 再進入時に前回の選択を消去し、今回の抽選に必要なターゲットと攻撃履歴を取得する。
 	InstanceData.SelectedAbilityTag = FGameplayTag();
+	InstanceData.SelectedEngageDistance = InstanceData.FallbackEngageDistance;
 	const AActor* Actor = InstanceData.Actor.Get();
 	if (!IsValid(Actor)) return EStateTreeRunStatus::Failed;
 
@@ -67,6 +71,16 @@ EStateTreeRunStatus FStateTreeSelectPatternTask::EnterState(
 			InstanceData.SelectedAbilityTag = AbilityTag;
 			break;
 		}
+	}
+
+	// [5] 선택한 Ability가 제공하는 교전 거리를 출력한다. 제공하지 않으면 대체 거리를 유지한다.
+	// [5] 選んだAbilityが提供する交戦距離を出力する。提供しない場合は代替距離を維持する。
+	const UTacticalAbilitySystemComponent* AbilitySystem = Cast<UTacticalAbilitySystemComponent>(
+		UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Actor));
+	float EngageDistance = 0.f;
+	if (AbilitySystem && AbilitySystem->TryGetAbilityEngageDistance(InstanceData.SelectedAbilityTag, EngageDistance))
+	{
+		InstanceData.SelectedEngageDistance = EngageDistance;
 	}
 	return EStateTreeRunStatus::Succeeded;
 }

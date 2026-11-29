@@ -27,10 +27,20 @@ struct TACTICALAI_API FSelectPatternTaskInstanceData
 	UPROPERTY(EditAnywhere, Category = Parameter, meta = (TitleProperty = "AbilityTag"))
 	TArray<FAttackPatternEntry> Patterns;
 
-	// 이번에 선택한 공격의 Asset Tag. 같은 상태의 발동 Task가 입력으로 사용한다.
-	// 今回選んだ攻撃のAsset Tag。同じステートの発動Taskが入力として使用する。
+	// 선택한 Ability가 교전 거리를 제공하지 않을 때 사용할 접근 거리(cm). 
+	// 選んだAbilityが交戦距離を提供しない場合に使う接近距離(cm)。
+	UPROPERTY(EditAnywhere, Category = Parameter, meta = (ClampMin = "0.0", Units = "cm"))
+	float FallbackEngageDistance = 150.f;
+
+	// 이번에 선택한 공격의 Asset Tag. 이 상태와 하위 상태의 발동 Task가 입력으로 사용한다.
+	// 今回選んだ攻撃のAsset Tag。このステートと子ステートの発動Taskが入力として使用する。
 	UPROPERTY(VisibleAnywhere, Category = Output)
 	FGameplayTag SelectedAbilityTag;
+
+	// 선택한 공격을 시작하기 위한 접근 거리(cm). 하위 상태의 접근 Task가 입력으로 사용한다.
+	// 選んだ攻撃を開始するための接近距離(cm)。子ステートの接近Taskが入力として使用する。
+	UPROPERTY(VisibleAnywhere, Category = Output, meta = (Units = "cm"))
+	float SelectedEngageDistance = 0.f;
 };
 
 // ==================================================
