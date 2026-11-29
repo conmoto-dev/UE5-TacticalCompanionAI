@@ -95,6 +95,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Enemy Encounter")
 	EEnemyEncounterState GetEncounterState() const { return EncounterState; }
 
+	// 교전 상태 고정 설정이 켜져 있고 교전(Engaged) 중이면 true. 파티는 이 동안 거리로 교전을 해제하지 않는다.
+	// 交戦状態固定の設定が有効で、交戦(Engaged)中ならtrue。パーティはこの間、距離で交戦を解除しない。
+	bool IsPartyEngagementStateLocked() const
+	{
+		return Settings.bLockPartyEngagementState && EncounterState == EEnemyEncounterState::Engaged;
+	}
+	
 	//피격 통지. 어느 상태에서든 즉시 교전 진입 (기습 경로).
 	//被弾通知。どの状態からでも即時交戦へ（奇襲経路）。
 	UFUNCTION(BlueprintCallable, Category = "Enemy Encounter")

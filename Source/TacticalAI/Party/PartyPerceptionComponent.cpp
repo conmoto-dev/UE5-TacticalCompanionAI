@@ -78,7 +78,8 @@ void UPartyPerceptionComponent::ScanForEncounters()
 	for (int32 i = PerceivedEncounters.Num() - 1; i >= 0; --i)
 	{
 		AEnemyEncounter* Encounter = PerceivedEncounters[i].Get();
-		if (!Encounter || Encounter->IsDefeated() || !IsAnyMemberInRadius(Encounter, Origin, ExitRadiusSq))
+		if (!Encounter || Encounter->IsDefeated()
+			|| (!Encounter->IsPartyEngagementStateLocked() && !IsAnyMemberInRadius(Encounter, Origin, ExitRadiusSq)))
 		{
 			if (Encounter)
 			{

@@ -142,11 +142,16 @@ void APartyManager::TickModeDecision()
 	}
 
 	// [3] 히스테리시스: 진입은 가까이, 이탈은 멀리. 사이 구간은 현상유지(깜빡임 방지).
+	//     교전 상태가 고정된 인카운터와 교전 중이면 거리로 이탈하지 않는다.
+	// ヒステリシス：開始は近く、解除は遠く。交戦状態が固定されたエンカウンターと交戦中は距離で解除しない。
+	const bool bEngagementLocked = PerceptionComponent->GetPerceivedEncounters().ContainsByPredicate(
+		[](const AEnemyEncounter* Encounter) { return Encounter->IsPartyEngagementStateLocked(); });
+
 	if (NearestDistSq < FMath::Square(EnterBattleDistance))
 	{
 		SetFormationMode(EPartyFormationMode::Battle);
 	}
-	else if (NearestDistSq > FMath::Square(ExitBattleDistance))
+	else if (!bEngagementLocked && NearestDistSq > FMath::Square(ExitBattleDistance))
 	{
 		SetFormationMode(EPartyFormationMode::Follow);
 	}

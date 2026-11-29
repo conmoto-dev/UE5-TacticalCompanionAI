@@ -59,4 +59,9 @@ struct TACTICALAI_API FEnemyEncounterSettings
 	UPROPERTY(EditAnywhere, Category = "Enemy Encounter|Sensing",
 		meta = (ClampMin = "0.05", Units = "s"))
 	float SensingInterval = 0.25f;
+	
+	// 이 인카운터가 교전(Engaged) 중인 동안 파티가 거리 조건으로 인지·전투 모드를 해제하지 않는다.
+	// このエンカウンターが交戦(Engaged)中の間、パーティは距離条件で知覚・戦闘モードを解除しない。
+	UPROPERTY(EditAnywhere, Category = "Enemy Encounter|Party")
+	bool bLockPartyEngagementState = false;
 };
