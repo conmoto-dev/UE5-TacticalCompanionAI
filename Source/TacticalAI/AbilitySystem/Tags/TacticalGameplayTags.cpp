@@ -14,6 +14,16 @@ namespace TacticalGameplayTags
 		"Gameplay Ability 通常攻撃");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+	Ability_Attack_Leap,
+	"Ability.Attack.Leap",
+	"Gameplay Ability 跳躍攻撃");
+	
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+	Event_Hit_Knockback,
+	"Event.Hit.Knockback",
+	"被弾時のノックバック要求");
+	
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
 		Event_Ability_Activate_InputBound,
 		"Event.Ability.Activate.InputBound",
 		"入力の押下・解放を使用する実行方式");

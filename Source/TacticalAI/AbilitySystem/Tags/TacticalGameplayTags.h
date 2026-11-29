@@ -39,6 +39,10 @@ namespace TacticalGameplayTags
 	// 跳躍攻撃Abilityを識別する。StateTreeが跳躍可能な距離で発動を要求する。
 	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Attack_Leap);
 	
+	// 접촉한 대상에게 넉백 방향을 전달하는 피격 이벤트.
+	// 接触した対象にノックバック方向を伝える被弾イベント。
+	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Hit_Knockback);
+	
 	// ── Ability Activation Event ──
 
 	// 입력 누름·해제를 사용하는 실행 방식.

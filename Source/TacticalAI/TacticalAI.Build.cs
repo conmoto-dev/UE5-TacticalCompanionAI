@@ -25,8 +25,10 @@ public class TacticalAI : ModuleRules
 			"GameplayAbilities",
 			"GameplayTags"
 		});
-
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		
+		PrivateDependencyModuleNames.AddRange(new string[] {
+			"MotionWarping"
+		});
 
 		PublicIncludePaths.AddRange(new string[] {
 			"TacticalAI",
