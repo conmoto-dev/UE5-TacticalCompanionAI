@@ -2,7 +2,7 @@
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
-#include "AbilitySystem/Attributes/TacticalCombatAttributeSet.h"
+#include "AbilitySystem/HitEffects/CombatHitEffect.h"
 #include "AbilitySystem/Tags/TacticalGameplayTags.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
@@ -15,16 +15,11 @@
 
 USingleMeleeAttackAbility::USingleMeleeAttackAbility()
 {
-	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
 
 	FGameplayTagContainer AssetTags = GetAssetTags();
 	AssetTags.AddTag(TacticalGameplayTags::Ability_Attack_Basic);
 	SetAssetTags(AssetTags);
-
-	ActivationOwnedTags.AddTag(TacticalGameplayTags::State_Attacking);
-	ActivationBlockedTags.AddTag(TacticalGameplayTags::State_Attacking);
-	ActivationBlockedTags.AddTag(TacticalGameplayTags::State_Dead);
 }
 
 // ==================================================
@@ -155,17 +150,10 @@ void USingleMeleeAttackAbility::HandleHitEvent(FGameplayEventData Payload)
 	UTargetSelectorComponent* Selector = TargetSelector.Get();
 	if (!IsActive() || !Avatar || !SourceASC || !Selector) return;
 
-	// [1] 기존 피해 GE와 동일한 SetByCaller 값으로 이번 공격 피해를 확정한다.
-	// [1] 既存のダメージGEと同じSetByCaller値で今回のダメージを確定する。
-	const float Power = SourceASC->GetNumericAttribute(
-		UTacticalCombatAttributeSet::GetBasicAttackPowerAttribute());
-	const float Damage = Power * AttackVariants[ActiveVariantIndex].DamageMultiplier;
-	if (Damage <= 0.f) return;
-
-	FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(DamageEffectClass, GetAbilityLevel());
+	// [1] 선택한 모션의 타격 시점에 피해량을 한 번만 확정한다.
+	// [1] 選択したモーションのヒット時にダメージ量を一度だけ確定する。
+	const FGameplayEffectSpecHandle Spec = MakeDamageSpec(AttackVariants[ActiveVariantIndex].DamageMultiplier);
 	if (!Spec.IsValid()) return;
-
-	Spec.Data->SetSetByCallerMagnitude(TacticalGameplayTags::Data_Damage, Damage);
 
 	// [2] 캡슐 표면에서 AttackReach만큼 확장한 구로 주변 Pawn을 한 번 조회한다.
 	// [2] カプセル表面からAttackReach分広げた球で周囲のPawnを1回取得する。
@@ -185,6 +173,7 @@ void USingleMeleeAttackAbility::HandleHitEvent(FGameplayEventData Payload)
 	const double MinDot = FMath::Cos(FMath::DegreesToRadians(static_cast<double>(HitHalfAngle)));
 	for (AActor* Candidate : Overlaps)
 	{
+		if (!IsActive() || !IsValid(Avatar) || !IsValid(Selector) || !IsValid(SourceASC)) break;
 		if (!Selector->IsValidCandidate(Candidate)) continue;
 
 		const FVector Direction = (Candidate->GetActorLocation() - Origin).GetSafeNormal2D();
@@ -197,7 +186,17 @@ void USingleMeleeAttackAbility::HandleHitEvent(FGameplayEventData Payload)
 			UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Candidate);
 		if (TargetASC)
 		{
-			SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
+			// [4] 공격 시작 시 확정한 방향을 모든 대상에 공통으로 적용한다.
+			// [4] 攻撃開始時に確定した方向を全対象に適用する。
+			FCombatHitContext Context;
+			Context.Instigator = Avatar;
+			Context.Target = Candidate;
+			Context.SourceASC = SourceASC;
+			Context.TargetASC = TargetASC;
+			Context.TargetLocation = Candidate->GetActorLocation();
+			Context.ImpactDirection = AttackDirection;
+
+			ApplyAttackHit(Context, Spec);
 		}
 	}
 }

@@ -1,14 +1,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Abilities/GameplayAbility.h"
+#include "AbilitySystem/Abilities/TacticalAttackAbility.h"
 #include "AbilitySystem/Interfaces/AbilityRangeProvider.h"
 #include "AbilitySystem/Tasks/AbilityTask_LeapRepositionRun.h"
 #include "LeapAttackAbility.generated.h"
 
 class ACharacter;
 class UAnimMontage;
-class UGameplayEffect;
 class UMotionWarpingComponent;
 class UTargetSelectorComponent;
 
@@ -17,7 +16,7 @@ class UTargetSelectorComponent;
 // 再配置走行後に着地目標を固定し、胴体に接触した対象ごとに跳躍1回につき1度ダメージを与える。
 // ==================================================
 UCLASS(Abstract, Blueprintable)
-class TACTICALAI_API ULeapAttackAbility : public UGameplayAbility, public IAbilityRangeProvider
+class TACTICALAI_API ULeapAttackAbility : public UTacticalAttackAbility, public IAbilityRangeProvider
 {
 	GENERATED_BODY()
 
@@ -72,11 +71,6 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Leap|Hit", meta = (ClampMin = "0.0"))
 	float DamageMultiplier = 1.f;
 
-	// Data.Damage로 피해량을 받는 GE.
-	// Data.Damageでダメージ量を受け取るGE。
-	UPROPERTY(EditAnywhere, Category = "Leap|Hit")
-	TSubclassOf<UGameplayEffect> DamageEffectClass;
-
 	void HandleRunFinished(bool bReadyToLeap);
 
 	UFUNCTION()
@@ -98,7 +92,7 @@ private:
 	void HandleCancelled();
 
 	float GetLeapDistance(ACharacter& Runner) const;
-	void SampleContact();
+	void SampleContact(float DeltaSeconds);
 	FVector GetContactCenter(const ACharacter& Runner) const;
 
 	// ==================================================
@@ -113,6 +107,10 @@ private:
 	FVector LeapDirection = FVector::ForwardVector;
 	ECollisionResponse PreviousPawnResponse = ECR_Block;
 	FVector PreviousContactCenter = FVector::ZeroVector;
+
+	// 마지막 이동 갱신에서 측정한 몸통 중심의 수평 속도(cm/s). 접촉 종료 시에도 사용한다.
+	// 直前の移動更新で計測した胴体中心の水平速度(cm/s)。接触判定終了時にも使用する。
+	float LastContactSpeed = 0.f;
 
 	UPROPERTY(Transient)
 	FGameplayEffectSpecHandle ContactDamageSpec;

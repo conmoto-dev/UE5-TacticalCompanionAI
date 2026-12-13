@@ -1,12 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Abilities/GameplayAbility.h"
+#include "AbilitySystem/Abilities/TacticalAttackAbility.h"
 #include "AbilitySystem/Interfaces/AbilityRangeProvider.h"
 #include "SingleMeleeAttackAbility.generated.h"
 
 class UAnimMontage;
-class UGameplayEffect;
 class UTargetSelectorComponent;
 
 // ==================================================
@@ -34,7 +33,7 @@ struct TACTICALAI_API FSingleMeleeAttackVariant
 // 単発の近接攻撃。発動時に方向とモーションを決め、ヒット時に範囲を判定する。
 // ==================================================
 UCLASS(Abstract, Blueprintable)
-class TACTICALAI_API USingleMeleeAttackAbility : public UGameplayAbility,
+class TACTICALAI_API USingleMeleeAttackAbility : public UTacticalAttackAbility,
 	public IAbilityRangeProvider
 {
 	GENERATED_BODY()
@@ -77,11 +76,6 @@ private:
 	// 攻撃正面から片側に許容する水平角度。60の場合、判定範囲全体は120度。
 	UPROPERTY(EditAnywhere, Category = "Melee Attack|Hit", meta = (ClampMin = "0.0", ClampMax = "180.0"))
 	float HitHalfAngle = 60.f;
-
-	// Data.Damage를 받아 피해를 적용하는 Gameplay Effect.
-	// Data.Damageを受け取り、ダメージを適用するGameplay Effect。
-	UPROPERTY(EditAnywhere, Category = "Melee Attack|Hit")
-	TSubclassOf<UGameplayEffect> DamageEffectClass;
 
 	// ==================================================
 	// 공격 실행 / 攻撃実行

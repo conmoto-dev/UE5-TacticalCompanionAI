@@ -9,19 +9,29 @@
 namespace TacticalGameplayTags
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+		Ability_Attack,
+		"Ability.Attack",
+		"攻撃Abilityのキャンセルおよび発動制限に使用する親タグ");
+	
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
 		Ability_Attack_Basic,
 		"Ability.Attack.Basic",
 		"Gameplay Ability 通常攻撃");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
-	Ability_Attack_Leap,
-	"Ability.Attack.Leap",
-	"Gameplay Ability 跳躍攻撃");
+		Ability_Reaction_Knockback,
+		"Ability.Reaction.Knockback",
+		"被弾時のノックバック動作を実行するAbility");
 	
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
-	Event_Hit_Knockback,
-	"Event.Hit.Knockback",
-	"被弾時のノックバック要求");
+		Ability_Attack_Leap,
+		"Ability.Attack.Leap",
+		"Gameplay Ability 跳躍攻撃");
+	
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+		Event_Hit_Knockback,
+		"Event.Hit.Knockback",
+		"被弾時のノックバック要求");
 	
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
 		Event_Ability_Activate_InputBound,
@@ -53,6 +63,11 @@ namespace TacticalGameplayTags
 		"State.Attacking",
 		"攻撃動作の実行中");
 
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+		State_Knockback,
+		"State.Knockback",
+		"ノックバック動作の実行中");
+	
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
 		State_Dead,
 		"State.Dead",

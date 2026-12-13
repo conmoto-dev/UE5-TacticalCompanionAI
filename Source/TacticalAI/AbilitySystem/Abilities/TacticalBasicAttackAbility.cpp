@@ -2,7 +2,7 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
-#include "AbilitySystem/Attributes/TacticalCombatAttributeSet.h"
+#include "AbilitySystem/HitEffects/CombatHitEffect.h"
 #include "AbilitySystem/Tags/TacticalGameplayTags.h"
 #include "AI/Targeting/TargetSelectorComponent.h"
 #include "AI/Targeting/Targetable.h"
@@ -22,17 +22,11 @@
 
 UTacticalBasicAttackAbility::UTacticalBasicAttackAbility()
 {
-	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;
 
 	FGameplayTagContainer AssetTags = GetAssetTags();
 	AssetTags.AddTag(TacticalGameplayTags::Ability_Attack_Basic);
 	SetAssetTags(AssetTags);
-
-	ActivationOwnedTags.AddTag(TacticalGameplayTags::State_Attacking);
-
-	ActivationBlockedTags.AddTag(TacticalGameplayTags::State_Attacking);
-	ActivationBlockedTags.AddTag(TacticalGameplayTags::State_Dead);
 }
 
 // =======================================================
@@ -822,60 +816,46 @@ bool UTacticalBasicAttackAbility::CanHitCurrentStepTarget() const
 	return DirectionDot >= CosThreshold;
 }
 
+// ==================================================
+// 현재 타수의 적중 판정과 피해량 확정 / 現在段のヒット判定とダメージ量の確定
+// ==================================================
 void UTacticalBasicAttackAbility::ApplyCurrentStepDamage()
 {
-	if (bDamageAppliedForCurrentStep)
-	{
-		return;
-	}
+	if (!IsActive() || bDamageAppliedForCurrentStep) return;
 
-	// 타격 시점에 범위나 대상 자격을 벗어났으면 피해를 적용하지 않는다.
-	// ヒット時点で範囲外、または対象資格を失っていればダメージを適用しない。
-	if (!CanHitCurrentStepTarget())
-	{
-		return;
-	}
+	// [1] 타격 시점의 대상 자격과 사거리, 타수 설정을 확인한다.
+	// [1] ヒット時の対象条件、射程、現在段の設定を確認する。
+	if (!CanHitCurrentStepTarget() || !AttackSteps.IsValidIndex(CurrentStepIndex)) return;
+
+	AActor* Avatar = GetAvatarActorFromActorInfo();
+	AActor* Target = CurrentStepTarget.Get();
+	if (!Avatar || !Target) return;
 
 	UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo();
-	UAbilitySystemComponent* TargetASC = CurrentStepTarget.IsValid()
-		? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(CurrentStepTarget.Get())
-		: nullptr;
-
+	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
 	if (!SourceASC || !TargetASC)
 	{
 		UE_LOG(LogTacticalAI, Verbose, TEXT("通常攻撃: SourceまたはTargetのASCがありません。"));
 		return;
 	}
 
-	if (!AttackSteps.IsValidIndex(CurrentStepIndex))
-	{
-		return;
-	}
+	// [2] 타격 순간의 공격력과 현재 타수의 배율로 피해량을 확정한다.
+	// [2] ヒット時の攻撃力と現在段の倍率でダメージ量を確定する。
+	const FGameplayEffectSpecHandle DamageSpec = MakeDamageSpec(AttackSteps[CurrentStepIndex].DamageMultiplier);
+	if (!DamageSpec.IsValid()) return;
 
-	const float BasicAttackPower = SourceASC->GetNumericAttribute(
-		UTacticalCombatAttributeSet::GetBasicAttackPowerAttribute());
+	FCombatHitContext Context;
+	Context.Instigator = Avatar;
+	Context.Target = Target;
+	Context.SourceASC = SourceASC;
+	Context.TargetASC = TargetASC;
+	Context.TargetLocation = Target->GetActorLocation();
+	Context.ImpactDirection = Avatar->GetActorForwardVector().GetSafeNormal2D();
 
-	const float DamageAmount = BasicAttackPower * AttackSteps[CurrentStepIndex].DamageMultiplier;
-	if (DamageAmount <= 0.f)
-	{
-		return;
-	}
-
-	FGameplayEffectSpecHandle DamageSpecHandle =
-		MakeOutgoingGameplayEffectSpec(DamageEffectClass, GetAbilityLevel());
-
-	if (!DamageSpecHandle.IsValid() || !DamageSpecHandle.Data.IsValid())
-	{
-		UE_LOG(LogTacticalAI, Warning, TEXT("通常攻撃: DamageSpecの作成に失敗しました。"));
-		return;
-	}
-
-	DamageSpecHandle.Data->SetSetByCallerMagnitude(
-		TacticalGameplayTags::Data_Damage,
-		DamageAmount);
-
-	SourceASC->ApplyGameplayEffectSpecToTarget(*DamageSpecHandle.Data.Get(), TargetASC);
+	// [3] 피해 처리 중 콜백이 재진입해도 같은 타수를 중복 적용하지 않는다.
+	// [3] ダメージ処理中のコールバック再入による同一段の二重適用を防ぐ。
 	bDamageAppliedForCurrentStep = true;
+	ApplyAttackHit(Context, DamageSpec);
 }
 
 void UTacticalBasicAttackAbility::FinishAbility(bool bWasCancelled)

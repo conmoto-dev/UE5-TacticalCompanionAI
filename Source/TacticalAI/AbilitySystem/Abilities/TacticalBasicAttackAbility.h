@@ -1,13 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Abilities/GameplayAbility.h"
+#include "AbilitySystem/Abilities/TacticalAttackAbility.h"
 #include "AbilitySystem/Interfaces/AbilityRangeProvider.h"
 #include "TacticalBasicAttackAbility.generated.h"
 
 class AActor;
 class UAnimMontage;
-class UGameplayEffect;
 class UTargetSelectorComponent;
 class USkeletalMeshComponent;
 class UAbilityTask_PlayMontageAndWait;
@@ -57,8 +56,8 @@ struct FTacticalBasicAttackStep
 // AI交戦距離は全段のルートモーション移動量から算出し、IAbilityRangeProviderとして公開する。
 // =======================================================
 UCLASS(Abstract, Blueprintable)
-class TACTICALAI_API UTacticalBasicAttackAbility : public UGameplayAbility,
-												  public IAbilityRangeProvider
+class TACTICALAI_API UTacticalBasicAttackAbility : public UTacticalAttackAbility,
+	public IAbilityRangeProvider
 {
 	GENERATED_BODY()
 
@@ -210,12 +209,6 @@ private:
 	// AutoCompleteは最終段を完了すると終了する。
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Basic Attack|Animation", meta = (AllowPrivateAccess = "true"))
 	TArray<FTacticalBasicAttackStep> AttackSteps;
-
-	// 계산된 최종 피해량을 대상에게 전달할 Gameplay Effect.
-	// SetByCaller(Data.Damage)를 IncomingDamage로 전달하는 BP GE를 지정한다.
-	// 計算済みダメージを対象へ渡すGameplay Effect。
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Basic Attack|Damage", meta = (AllowPrivateAccess = "true"))
-	TSubclassOf<UGameplayEffect> DamageEffectClass;
 
 	// =======================================================
 	// 플레이어 평타 대상 검색·방향 설정

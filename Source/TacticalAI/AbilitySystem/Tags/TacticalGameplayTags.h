@@ -29,6 +29,10 @@ namespace TacticalGameplayTags
 {
 	// ── Ability ──
 
+	// 공격 Ability의 공통 부모 태그. 공격 전체의 취소 및 발동 차단에 사용한다.
+	// 攻撃Abilityの共通親タグ。攻撃全体のキャンセルと発動制限に使用する。
+	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Attack);
+	
 	// 평타 Gameplay Ability를 식별하는 태그.
 	// 플레이어 입력과 AI 모두 이 태그로 평타 활성화를 요청한다.
 	// 通常攻撃Gameplay Abilityを識別するタグ。
@@ -39,8 +43,14 @@ namespace TacticalGameplayTags
 	// 跳躍攻撃Abilityを識別する。StateTreeが跳躍可能な距離で発動を要求する。
 	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Attack_Leap);
 	
-	// 접촉한 대상에게 넉백 방향을 전달하는 피격 이벤트.
-	// 接触した対象にノックバック方向を伝える被弾イベント。
+	// 피격자의 넉백 동작을 수행하는 Ability를 식별한다.
+	// 被弾時のノックバック動作を実行するAbilityを識別する。
+	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Knockback);
+
+	// ── Hit Event ──
+
+	// 피격자에게 넉백 방향과 이동 거리를 전달하는 이벤트.
+	// 被弾対象にノックバック方向と移動距離を伝えるイベント。
 	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Hit_Knockback);
 	
 	// ── Ability Activation Event ──
@@ -87,6 +97,10 @@ namespace TacticalGameplayTags
 	// 攻撃動作の実行中。移動系の停止条件かつ攻撃中の再発動遮断の対照軸。
 	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Attacking);
 
+	// 넉백 동작 수행 중. 넉백 Ability가 실행되는 동안 부여한다.
+	// ノックバック動作中。ノックバックAbilityの実行中に付与する。
+	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Knockback);
+	
 	// 사망. 모든 어빌리티 발동 차단 + ITargetable 자격 상실의 근거.
 	// 死亡。全アビリティ発動遮断＋ITargetable資格喪失の根拠。
 	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
