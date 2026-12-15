@@ -49,8 +49,8 @@ namespace TacticalGameplayTags
 
 	// ── Hit Event ──
 
-	// 피격자에게 넉백 방향과 이동 거리를 전달하는 이벤트.
-	// 被弾対象にノックバック方向と移動距離を伝えるイベント。
+	// 피격자에게 넉백 방향과 충격 강도를 전달하는 이벤트.
+	// 被弾対象にノックバック方向と衝撃の強さを通知するイベント。
 	TACTICALAI_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Hit_Knockback);
 	
 	// ── Ability Activation Event ──

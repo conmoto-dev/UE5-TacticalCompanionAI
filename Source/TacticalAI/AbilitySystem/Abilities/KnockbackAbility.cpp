@@ -14,22 +14,23 @@
 namespace
 {
 	// ==================================================
-	// 피격 이벤트에서 넉백 방향과 거리를 읽어 이동량을 계산한다.
-	// 被弾イベントからノックバック方向と距離を取得し、移動量を算出する。
+	// 피격 이벤트에서 넉백 방향과 충격 강도를 읽는다.
+	// 被弾イベントからノックバック方向と衝撃の強さを取得する。
 	// ==================================================
-	bool TryGetKnockbackOffset(
+	bool TryReadKnockbackEvent(
 		const FGameplayEventData* Payload,
-		FVector& OutOffset)
+		FVector& OutDirection,
+		float& OutPower)
 	{
-		// [1] 넉백 이벤트와 이동 거리를 확인한다.
-		// [1] ノックバックイベントと移動距離を確認する。
+		// [1] 넉백 이벤트와 충격 강도를 확인한다.
+		// [1] ノックバックイベントと衝撃の強さを確認する。
 		if (!Payload || Payload->EventTag != TacticalGameplayTags::Event_Hit_Knockback)
 		{
 			return false;
 		}
 
-		const float Distance = Payload->EventMagnitude;
-		if (!FMath::IsFinite(Distance) || Distance <= 0.f) return false;
+		const float Power = Payload->EventMagnitude;
+		if (!FMath::IsFinite(Power) || Power <= 0.f) return false;
 
 		// [2] 공격자가 전달한 TargetData의 형식을 확인한다.
 		// [2] 攻撃側から通知されたTargetDataの型を確認する。
@@ -58,7 +59,8 @@ namespace
 
 		if (Direction.ContainsNaN() || Direction.IsNearlyZero()) return false;
 
-		OutOffset = Direction * Distance;
+		OutDirection = Direction;
+		OutPower = Power;
 		return true;
 	}
 }
@@ -119,10 +121,11 @@ bool UKnockbackAbility::ShouldAbilityRespondToEvent(
 		return false;
 	}
 
-	// [2] 이동량이 유효한 이벤트만 발동을 허용한다.
-	// [2] 移動量が有効なイベントのみ発動を許可する。
-	FVector KnockbackOffset;
-	return TryGetKnockbackOffset(Payload, KnockbackOffset);
+	// [2] 넉백 방향과 충격 강도가 유효한 이벤트만 발동을 허용한다.
+	// [2] ノックバック方向と衝撃の強さが有効なイベントのみ発動を許可する。
+	FVector Direction;
+	float Power;
+	return TryReadKnockbackEvent(Payload, Direction, Power);
 }
 
 // ==================================================
@@ -135,12 +138,13 @@ void UKnockbackAbility::ActivateAbility(
 	const FGameplayAbilityActivationInfo ActivationInfo,
 	const FGameplayEventData* TriggerEventData)
 {
-	// [1] 발동 시점의 캐릭터와 넉백 이동량을 확인한다.
-	// [1] 発動時点のキャラクターとノックバック移動量を確認する。
+	// [1] 발동 시점의 캐릭터와 넉백 방향 및 충격 강도를 확인한다.
+	// [1] 発動時点のキャラクター、ノックバック方向、衝撃の強さを確認する。
 	ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
 
-	FVector KnockbackOffset;
-	if (!Character || !TryGetKnockbackOffset(TriggerEventData, KnockbackOffset))
+	FVector Direction;
+	float Power;
+	if (!Character || !TryReadKnockbackEvent(TriggerEventData, Direction, Power))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
@@ -152,9 +156,13 @@ void UKnockbackAbility::ActivateAbility(
 		return;
 	}
 
-	// [2] 현재 위치를 기준으로 넉백 목표 위치를 계산한다.
-	// [2] 現在位置を基準にノックバックの目標位置を算出する。
-	const FVector Destination = Character->GetActorLocation() + KnockbackOffset;
+	// [2] 충격 강도에 따라 이동 거리와 시간을 결정한다.
+	// 강도 100을 기준으로 400cm를 0.4초 동안 이동한다.
+	// [2] 衝撃の強さに応じて移動距離と移動時間を決定する。
+	// 強度100を基準に400cmを0.4秒かけて移動する。
+	const float Distance = Power * 4.f;
+	const float Duration = 0.4f * FMath::Sqrt(Power / 100.f);
+	const FVector Destination = Character->GetActorLocation() + Direction * Distance;
 
 	// [3] 기존 이동 모드를 유지하면서 목표 위치까지 이동한다.
 	// [3] 現在の移動モードを維持しながら目標位置まで移動する。
@@ -163,7 +171,7 @@ void UKnockbackAbility::ActivateAbility(
 			this,
 			NAME_None,
 			Destination,
-			KnockbackDuration,
+			Duration,
 			false,
 			MOVE_Walking,
 			true,
@@ -182,8 +190,8 @@ void UKnockbackAbility::ActivateAbility(
 		return;
 	}
 
-	// [4] 障害物などで目標位置に到達できなかった場合も終了する。
 	// [4] 장애물 등으로 목표 위치에 도달하지 못한 경우에도 종료한다.
+	// [4] 障害物などで目標位置に到達できなかった場合も終了する。
 	MovementTask->OnTimedOut.AddDynamic(
 		this, &UKnockbackAbility::HandleMovementFinished);
 
@@ -192,15 +200,25 @@ void UKnockbackAbility::ActivateAbility(
 
 	MovementTask->ReadyForActivation();
 
-	// [5] 피격 몽타주가 설정된 경우 이동과 함께 재생한다.
-	// [5] 被弾モンタージュが設定されている場合は移動と同時に再生する。
-	if (IsActive() && HitMontage)
+	// [5] 캐릭터에 설정된 넉백 몽타주가 있으면 이동과 함께 재생한다.
+	// [5] キャラクターにノックバックモンタージュが設定されていれば移動と同時に再生する。
+	if (!IsActive()) return;
+
+	const ATacticalCharacterBase* TacticalCharacter =
+		Cast<ATacticalCharacterBase>(Character);
+
+	UAnimMontage* Montage = TacticalCharacter
+		? TacticalCharacter->FindAbilityMontage(
+			TacticalGameplayTags::Ability_Reaction_Knockback)
+		: nullptr;
+
+	if (Montage)
 	{
 		UAbilityTask_PlayMontageAndWait* MontageTask =
 			UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 				this,
 				NAME_None,
-				HitMontage,
+				Montage,
 				1.f,
 				NAME_None,
 				true);
