@@ -185,11 +185,11 @@ void ULeapAttackAbility::HandleTakeoff(FGameplayEventData Payload)
 	// [2] 이륙 시 공격력을 확정하고, 캡슐이 몽타주의 수직 루트 이동을 따르게 한다.
 	// [2] 離陸時の攻撃力を確定し、モンタージュの上下のルート移動をカプセルに反映する。
 	ContactDamageSpec = MakeDamageSpec(DamageMultiplier);
-	LastContactSpeed = 0.f;
 	bTookOff = true;
 	bContactOpen = true;
 	PreviousContactCenter = GetContactCenter(*Runner);
 	Runner->OnCharacterMovementUpdated.AddDynamic(this, &ULeapAttackAbility::HandleMovementUpdated);
+
 	// [3] 몸통 판정 동안 Pawn만 통과한다. 월드 충돌 채널은 계속 지형 이동을 제한한다.
 	// [3] 胴体判定中はPawnだけを通過する。地形に対する衝突応答は維持する。
 	UCapsuleComponent* Capsule = Runner->GetCapsuleComponent();
@@ -197,7 +197,7 @@ void ULeapAttackAbility::HandleTakeoff(FGameplayEventData Payload)
 	if (PreviousPawnResponse == ECR_Block) Capsule->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	if (!bContactOpen) return;
 	Movement->SetMovementMode(MOVE_Flying);
-	SampleContact(0.f);
+	SampleContact();
 }
 
 FVector ULeapAttackAbility::GetContactCenter(const ACharacter& Runner) const
@@ -207,14 +207,14 @@ FVector ULeapAttackAbility::GetContactCenter(const ACharacter& Runner) const
 
 void ULeapAttackAbility::HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity)
 {
-	SampleContact(DeltaSeconds);
+	SampleContact();
 }
 
 // ==================================================
 // 직전 몸통 중심에서 현재 중심까지 구가 지나간 공간을 캡슐 하나로 조회한다.
 // 前回から現在の胴体中心まで、球が通過した領域をカプセル1個で照会する。
 // ==================================================
-void ULeapAttackAbility::SampleContact(float DeltaSeconds)
+void ULeapAttackAbility::SampleContact()
 {
 	ACharacter* Runner = RunCharacter.Get();
 	UTargetSelectorComponent* Selector = TargetSelector.Get();
@@ -227,12 +227,6 @@ void ULeapAttackAbility::SampleContact(float DeltaSeconds)
 	const FVector End = GetContactCenter(*Runner);
 	PreviousContactCenter = End;
 	const FVector Segment = End - Start;
-	// 이동 갱신에서만 속도를 계산한다. 이륙 시에는 0, 접촉 종료 시에는 직전 속도를 사용한다.
-	// 移動更新時のみ速度を算出する。離陸時は0、接触終了時は直前の速度を使用する。
-	if (DeltaSeconds > UE_SMALL_NUMBER)
-	{
-		LastContactSpeed = static_cast<float>(Segment.Size2D() / DeltaSeconds);
-	}
 
 	const double Length = Segment.Size();
 	const float Radius = ContactRadius > 0.f ? ContactRadius : Runner->GetSimpleCollisionRadius();
@@ -248,7 +242,6 @@ void ULeapAttackAbility::SampleContact(float DeltaSeconds)
 	// [2] 適用前に対象を記録し、複数部位・再接触・GEコールバックの再入による重複を防ぐ。
 	const FGameplayEffectSpecHandle DamageSpec = ContactDamageSpec;
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, LeapDirection);
-	const float ImpactSpeed = LastContactSpeed;
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		if (!bContactOpen || !RunCharacter.IsValid() || !TargetSelector.IsValid() || !IsValid(SourceASC)) break;
@@ -273,7 +266,6 @@ void ULeapAttackAbility::SampleContact(float DeltaSeconds)
 			Context.TargetLocation = TargetLocation;
 			Context.ImpactDirection = (LeapDirection + Side * Right).GetSafeNormal2D();
 			Context.NormalizedImpactStrength = static_cast<float>(1.0 - FMath::Abs(Side));
-			Context.ImpactSpeed = ImpactSpeed;
 
 			ApplyAttackHit(Context, DamageSpec);
 		}
@@ -287,7 +279,7 @@ void ULeapAttackAbility::SampleContact(float DeltaSeconds)
 void ULeapAttackAbility::HandleContactEnd(FGameplayEventData Payload)
 {
 	if (!bContactOpen) return;
-	SampleContact(0.f);
+	SampleContact();
 	CloseContact();
 }
 

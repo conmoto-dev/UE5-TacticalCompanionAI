@@ -172,12 +172,13 @@ bool UCombatMicroMovementComponent::PassesActivationChecks(FVector& OutHomeSlot,
 	const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
 	if (!OwnerCharacter) return false;
 
-	// [1-2] 공격 동작 중이 아닐 것. 루트모션 이동과 타수별 방향 정렬은 Ability가 소유하므로 이동과 주시를 모두 양보한다.
-	// [1-2] 攻撃動作中でないこと。ルートモーション移動と段ごとの方向整列はAbilityが所有するため、移動と注視の両方を譲る。
+	// [1-2] 공격 또는 넉백 중에는 Ability의 이동과 방향 제어를 우선하여 횡이동과 주시를 중단한다.
+	// [1-2] 攻撃中またはノックバック中はAbilityの移動と向き制御を優先し、横移動と注視を中断する。
 	if (const UAbilitySystemComponent* AbilitySystem =
 		UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerCharacter))
 	{
 		if (AbilitySystem->HasMatchingGameplayTag(TacticalGameplayTags::State_Attacking)) return false;
+		if (AbilitySystem->HasMatchingGameplayTag(TacticalGameplayTags::State_Knockback)) return false;
 	}
 
 	// [2] AI 이동 명령이 없을 것. MoveTo(재배치·추종·트래버설) 진행 중이면 무조건 양보.

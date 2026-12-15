@@ -1,8 +1,6 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "GameplayTagContainer.h"
-#include "Misc/Optional.h"
 #include "UObject/Object.h"
 #include "CombatHitEffect.generated.h"
 
@@ -30,10 +28,6 @@ struct TACTICALAI_API FCombatHitContext
 	// 0은 가장자리에 스친 경우, 1은 정통으로 맞은 경우.
 	// 0はかすり当たり、1は直撃。
 	float NormalizedImpactStrength = 1.f;
-
-	// 적중 구간의 수평 속도(cm/s). 측정할 수 없으면 값을 설정하지 않는다.
-	// ヒット区間の水平速度(cm/s)。計測できない場合は未設定のままにする。
-	TOptional<float> ImpactSpeed;
 };
 
 // ==================================================
@@ -48,7 +42,7 @@ class TACTICALAI_API UCombatHitEffect : public UObject
 public:
 	// ==================================================
 	// 적중 정보와 이 공격에 설정된 값으로 대상 한 명에게 효과를 적용한다.
-	// ヒット情報とこの攻撃の設定値を使い、対象1体に効果を適用する。
+	// ヒット情報とこの攻撃に設定された値で、対象1体に効果を適用する。
 	// ==================================================
 	virtual void Apply(const FCombatHitContext& Context) const
 		PURE_VIRTUAL(UCombatHitEffect::Apply, );

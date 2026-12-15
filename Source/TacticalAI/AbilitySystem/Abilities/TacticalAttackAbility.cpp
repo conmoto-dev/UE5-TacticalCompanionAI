@@ -87,11 +87,8 @@ void UTacticalAttackAbility::ApplyAttackHit(const FCombatHitContext& Context,
 	// [2] 対象のAttributeSetを通じてダメージを反映する。
 	SourceASC->ApplyGameplayEffectSpecToTarget(*DamageSpec.Data.Get(), TargetASC);
 
-	// [3] 피해 처리 중 대상이 파괴되거나 사망한 경우 추가 효과를 적용하지 않는다.
-	// [3] ダメージ処理中に対象が破棄、または死亡した場合は追加効果を適用しない。
-	if (!Context.Target.IsValid() || !Context.TargetASC.IsValid()) return;
-	if (TargetASC->HasMatchingGameplayTag(TacticalGameplayTags::State_Dead)) return;
-
+	// [3] 각 효과의 실행 직전에 대상의 생존 여부를 확인한다.
+	// [3] 各効果の実行直前に対象の生存状態を確認する。
 	ApplyHitEffects(Context);
 }
 
@@ -108,8 +105,8 @@ void UTacticalAttackAbility::ApplyHitEffects(const FCombatHitContext& Context) c
 	{
 		if (!HitEffect) continue;
 
-		// 이전 효과의 실행으로 대상이 파괴되거나 사망할 수 있다.
-		// 直前の効果によって対象が破棄、または死亡する場合がある。
+		// 피해 또는 이전 효과로 대상이 파괴되거나 사망할 수 있다.
+		// ダメージや直前の効果で対象が破棄、または死亡する場合がある。
 		UAbilitySystemComponent* TargetASC = Context.TargetASC.Get();
 		if (!TargetASC || !Context.Target.IsValid()) break;
 		if (TargetASC->HasMatchingGameplayTag(TacticalGameplayTags::State_Dead)) break;

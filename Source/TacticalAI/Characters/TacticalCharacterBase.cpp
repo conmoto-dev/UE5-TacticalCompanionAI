@@ -1,5 +1,6 @@
 #include "Characters/TacticalCharacterBase.h"
 #include "AbilitySystem/CombatHealthComponent.h"
+#include "AbilitySystem/Animation/CharacterAnimationSet.h"
 #include "AbilitySystem/Tags/TacticalGameplayTags.h"
 #include "Abilities/GameplayAbility.h"
 #include "AbilitySystem/TacticalAbilitySystemComponent.h"
@@ -187,4 +188,20 @@ UAbilitySystemComponent* ATacticalCharacterBase::GetAbilitySystemComponent() con
 UTacticalAbilitySystemComponent* ATacticalCharacterBase::GetTacticalAbilitySystemComponent() const
 {
 	return AbilitySystemComponent.Get();
+}
+
+UAnimMontage* ATacticalCharacterBase::FindAbilityMontage(FGameplayTag AbilityTag) const
+{
+	// [1] 개별 설정을 우선한다. None은 해당 몽타주의 재생 비활성화를 의미한다.
+	// [1] 個別設定を優先する。Noneは該当モンタージュの再生を無効にする指定。
+	if (const TObjectPtr<UAnimMontage>* Override = MontageOverrides.Find(AbilityTag))
+	{
+		return Override->Get();
+	}
+
+	// [2] 개별 설정이 없는 경우 공통 몽타주를 조회한다.
+	// [2] 個別設定がない場合は共通モンタージュを取得する。
+	return DefaultAnimationSet
+		? DefaultAnimationSet->FindMontage(AbilityTag)
+		: nullptr;
 }

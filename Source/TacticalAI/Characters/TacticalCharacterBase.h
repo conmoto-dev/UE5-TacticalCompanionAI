@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "AbilitySystemInterface.h"
+#include "GameplayTagContainer.h"
 #include "AI/Targeting/Targetable.h"
 #include "TacticalCharacterBase.generated.h"
 
@@ -12,6 +13,8 @@ class UAbilitySystemComponent;
 class UTacticalAbilitySystemComponent;
 class UTacticalCombatAttributeSet;
 class UCombatHealthComponent;
+class UCharacterAnimationSet;
+class UAnimMontage;
 
 // =========================================================================
 // 동료·적이 공유하는 캐릭터 베이스 (카메라·입력 없음).
@@ -100,6 +103,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ability System")
 	UTacticalAbilitySystemComponent* GetTacticalAbilitySystemComponent() const;
 
+	// ==================================================
+	// Ability 몽타주 조회
+	//
+	// 캐릭터별 설정을 우선하며, 해당 태그의 개별 설정이
+	// 없는 경우에만 공통 애니메이션 설정을 조회한다.
+	//
+	// Abilityモンタージュの取得
+	//
+	// キャラクター固有の設定を優先し、該当タグの個別設定が
+	// 存在しない場合のみ共通アニメーション設定を参照する。
+	// ==================================================
+
+	// 지정한 Ability 태그에 대응하는 최종 몽타주를 반환한다.
+	// 指定したAbilityタグに対応する最終的なモンタージュを返す。
+	UAnimMontage* FindAbilityMontage(FGameplayTag AbilityTag) const;
+	
 protected:
 	// 빙의보다 BeginPlay가 먼저인 경우(플레이어 빙의·빙의되지 않는 캐릭터)에 ASC를 초기화한다.
 	// 이미 PossessedBy에서 초기화했으면 다시 하지 않는다.
@@ -182,4 +201,32 @@ private:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat Target",
 		meta = (AllowPrivateAccess = "true", ClampMin = "0.0"))
 	float EncircleRadius = 150.f;
+	
+	// ==================================================
+	// Ability 몽타주 설정
+	//
+	// 여러 캐릭터가 공통 애니메이션 설정을 공유하고,
+	// 캐릭터별로 변경이 필요한 항목만 개별 지정한다.
+	//
+	// Abilityモンタージュ設定
+	//
+	// 複数のキャラクターで共通アニメーション設定を共有し、
+	// キャラクターごとに変更が必要な項目のみ個別に指定する。
+	// ==================================================
+
+	// 개별 몽타주 설정이 없는 경우에 사용할 공통 애니메이션 설정.
+	// 個別のモンタージュ設定がない場合に使用する共通アニメーション設定。
+	UPROPERTY(EditDefaultsOnly, Category = "Animation")
+	TObjectPtr<UCharacterAnimationSet> DefaultAnimationSet;
+
+	// Ability 태그별로 공통 몽타주를 교체하거나 추가한다.
+	// 값을 None으로 지정하면 해당 태그의 몽타주를 사용하지 않는다.
+	// 항목을 삭제하면 공통 설정을 다시 사용한다.
+	//
+	// Abilityタグ別に共通モンタージュを差し替え、または追加する。
+	// 値をNoneに設定すると、該当タグのモンタージュを使用しない。
+	// 項目を削除すると、再び共通設定を使用する。
+	UPROPERTY(EditDefaultsOnly, Category = "Animation",
+		meta = (Categories = "Ability"))
+	TMap<FGameplayTag, TObjectPtr<UAnimMontage>> MontageOverrides;
 };

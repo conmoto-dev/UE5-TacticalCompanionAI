@@ -92,7 +92,7 @@ private:
 	void HandleCancelled();
 
 	float GetLeapDistance(ACharacter& Runner) const;
-	void SampleContact(float DeltaSeconds);
+	void SampleContact();
 	FVector GetContactCenter(const ACharacter& Runner) const;
 
 	// ==================================================
@@ -107,10 +107,6 @@ private:
 	FVector LeapDirection = FVector::ForwardVector;
 	ECollisionResponse PreviousPawnResponse = ECR_Block;
 	FVector PreviousContactCenter = FVector::ZeroVector;
-
-	// 마지막 이동 갱신에서 측정한 몸통 중심의 수평 속도(cm/s). 접촉 종료 시에도 사용한다.
-	// 直前の移動更新で計測した胴体中心の水平速度(cm/s)。接触判定終了時にも使用する。
-	float LastContactSpeed = 0.f;
 
 	UPROPERTY(Transient)
 	FGameplayEffectSpecHandle ContactDamageSpec;
